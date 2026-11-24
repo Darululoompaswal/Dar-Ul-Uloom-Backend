@@ -3,6 +3,7 @@ const ApiError = require("../../utils/ApiError");
 const {
   toDateOnly,
   formatDateOnly,
+  decimalToNumber,
   serializeCashTransaction,
   serializeSalaryRecord,
   serializeFeeRecord,
@@ -18,7 +19,17 @@ function currentMonthKey() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
-async function getStore() {
+/**
+ * Role-scoped finance bundle.
+ * - SUPER_ADMIN: full store
+ * - ADMIN (finance): cashbook / khata / expenses / inventory / sponsors (no fee/salary registers)
+ * - DATA_ENTRY (staff): fee + salary registers only
+ */
+async function getStore(role) {
+  const isSuper = role === "SUPER_ADMIN";
+  const isFinance = role === "ADMIN" || isSuper;
+  const isPayroll = role === "DATA_ENTRY" || isSuper;
+
   const [
     cashTransactions,
     salaries,
@@ -28,13 +39,17 @@ async function getStore() {
     inventoryItems,
     sponsors
   ] = await Promise.all([
-    prisma.cashTransaction.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" } }),
-    prisma.salaryRecord.findMany({ orderBy: { createdAt: "desc" } }),
-    prisma.feeRecord.findMany({ orderBy: { createdAt: "desc" } }),
-    prisma.khataEntry.findMany({ orderBy: { createdAt: "desc" } }),
-    prisma.supplyExpense.findMany({ orderBy: { createdAt: "desc" } }),
-    prisma.financeInventoryItem.findMany({ orderBy: { updatedAt: "desc" } }),
-    prisma.financeSponsor.findMany({ orderBy: { createdAt: "desc" } })
+    isFinance
+      ? prisma.cashTransaction.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" } })
+      : Promise.resolve([]),
+    isPayroll ? prisma.salaryRecord.findMany({ orderBy: { createdAt: "desc" } }) : Promise.resolve([]),
+    isPayroll ? prisma.feeRecord.findMany({ orderBy: { createdAt: "desc" } }) : Promise.resolve([]),
+    isFinance ? prisma.khataEntry.findMany({ orderBy: { createdAt: "desc" } }) : Promise.resolve([]),
+    isFinance ? prisma.supplyExpense.findMany({ orderBy: { createdAt: "desc" } }) : Promise.resolve([]),
+    isFinance
+      ? prisma.financeInventoryItem.findMany({ orderBy: { updatedAt: "desc" } })
+      : Promise.resolve([]),
+    isFinance ? prisma.financeSponsor.findMany({ orderBy: { createdAt: "desc" } }) : Promise.resolve([])
   ]);
 
   return {
@@ -48,8 +63,41 @@ async function getStore() {
   };
 }
 
-async function getSummary() {
-  const store = await getStore();
+async function payrollSummaryTotals() {
+  const month = currentMonthKey();
+  const [salaries, feeRecords] = await Promise.all([
+    prisma.salaryRecord.findMany({ select: { status: true, month: true, amount: true } }),
+    prisma.feeRecord.findMany({
+      select: { month: true, feeAmount: true, concessionAmount: true, otherAmount: true }
+    })
+  ]);
+
+  const salariesPending = salaries
+    .filter((row) => row.status === "PENDING")
+    .reduce((sum, row) => sum + decimalToNumber(row.amount), 0);
+
+  const salariesPaidThisMonth = salaries
+    .filter((row) => row.status === "PAID" && row.month === month)
+    .reduce((sum, row) => sum + decimalToNumber(row.amount), 0);
+
+  const feesThisMonth = feeRecords
+    .filter((row) => row.month === month)
+    .reduce((sum, row) => {
+      const feeAmount = decimalToNumber(row.feeAmount);
+      const concessionAmount = decimalToNumber(row.concessionAmount);
+      const otherAmount = decimalToNumber(row.otherAmount);
+      return sum + Math.max(0, feeAmount - concessionAmount + otherAmount);
+    }, 0);
+
+  return { salariesPending, salariesPaidThisMonth, feesThisMonth };
+}
+
+async function getSummary(role) {
+  const isSuper = role === "SUPER_ADMIN";
+  const isFinance = role === "ADMIN" || isSuper;
+  const isPayroll = role === "DATA_ENTRY" || isSuper;
+
+  const store = await getStore(role);
   const month = currentMonthKey();
 
   const cashIn = store.cashTransactions
@@ -60,13 +108,27 @@ async function getSummary() {
     .filter((row) => row.type === "OUT")
     .reduce((sum, row) => sum + row.amount, 0);
 
-  const salariesPending = store.salaries
-    .filter((row) => row.status === "PENDING")
-    .reduce((sum, row) => sum + row.amount, 0);
+  /** Finance sees fee/salary totals for cashbook posting context without register rows. */
+  const payroll =
+    isFinance && !isPayroll ? await payrollSummaryTotals() : null;
 
-  const salariesPaidThisMonth = store.salaries
-    .filter((row) => row.status === "PAID" && row.month === month)
-    .reduce((sum, row) => sum + row.amount, 0);
+  const salariesPending = payroll
+    ? payroll.salariesPending
+    : store.salaries
+        .filter((row) => row.status === "PENDING")
+        .reduce((sum, row) => sum + row.amount, 0);
+
+  const salariesPaidThisMonth = payroll
+    ? payroll.salariesPaidThisMonth
+    : store.salaries
+        .filter((row) => row.status === "PAID" && row.month === month)
+        .reduce((sum, row) => sum + row.amount, 0);
+
+  const feesThisMonth = payroll
+    ? payroll.feesThisMonth
+    : (store.feeRecords ?? [])
+        .filter((row) => row.month === month)
+        .reduce((sum, row) => sum + row.totalAmount, 0);
 
   const khataBalance = store.khataEntries.reduce((sum, row) => {
     const pending = row.pendingAmount ?? Math.max(0, row.amount - (row.settledAmount ?? 0));
@@ -91,22 +153,18 @@ async function getSummary() {
     .filter((row) => row.isActive)
     .reduce((sum, row) => sum + toPkr(row.monthlyAmount, row.currency), 0);
 
-  const feesThisMonth = (store.feeRecords ?? [])
-    .filter((row) => row.month === month)
-    .reduce((sum, row) => sum + row.totalAmount, 0);
-
   return {
-    cashIn,
-    cashOut,
-    netCash: cashIn - cashOut,
-    salariesPending,
-    salariesPaidThisMonth,
-    feesThisMonth,
-    khataBalance,
-    suppliesThisMonth,
-    inventoryItems: store.inventoryItems.length,
-    activeSponsors,
-    sponsorshipMonthly
+    cashIn: isFinance ? cashIn : 0,
+    cashOut: isFinance ? cashOut : 0,
+    netCash: isFinance ? cashIn - cashOut : 0,
+    salariesPending: isPayroll || isFinance ? salariesPending : 0,
+    salariesPaidThisMonth: isPayroll || isFinance ? salariesPaidThisMonth : 0,
+    feesThisMonth: isPayroll || isFinance ? feesThisMonth : 0,
+    khataBalance: isFinance ? khataBalance : 0,
+    suppliesThisMonth: isFinance ? suppliesThisMonth : 0,
+    inventoryItems: isFinance ? store.inventoryItems.length : 0,
+    activeSponsors: isFinance ? activeSponsors : 0,
+    sponsorshipMonthly: isFinance ? sponsorshipMonthly : 0
   };
 }
 

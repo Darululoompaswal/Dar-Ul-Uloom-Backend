@@ -2,11 +2,11 @@ const asyncHandler = require("../../utils/asyncHandler");
 const service = require("./finance.service");
 
 exports.getStore = asyncHandler(async (req, res) => {
-  res.json({ success: true, data: await service.getStore() });
+  res.json({ success: true, data: await service.getStore(req.user.role) });
 });
 
 exports.getSummary = asyncHandler(async (req, res) => {
-  res.json({ success: true, data: await service.getSummary() });
+  res.json({ success: true, data: await service.getSummary(req.user.role) });
 });
 
 exports.listCash = asyncHandler(async (req, res) => {

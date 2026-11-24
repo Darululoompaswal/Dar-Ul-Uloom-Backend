@@ -13,7 +13,8 @@
     "prisma:seed:finance:force": "node prisma/run-seed-finance.js --force",
     "db:cli": "node scripts/db-cli.js",
     "seed:demo": "node scripts/seed-demo-data.mjs",
-    "seed:mega": "node scripts/seed-mega-demo.js"
+    "seed:mega": "node scripts/seed-mega-demo.js",
+    "reset:superadmin": "node scripts/reset-superadmin-password.js"
   },
   "dependencies": {
     "@prisma/client": "^6.0.0",

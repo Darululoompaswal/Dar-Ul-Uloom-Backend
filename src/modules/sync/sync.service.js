@@ -313,6 +313,7 @@ async function applyCash(operation, entityId, baseVersion, payload) {
       receiptNumber: payload.receiptNumber ?? null,
       donorName: payload.donorName ?? null,
       donorAddress: payload.donorAddress ?? null,
+      donorContact: payload.donorContact ?? null,
       billNumber: payload.billNumber ?? null,
       paidBy: payload.paidBy ?? null
     });
@@ -347,6 +348,7 @@ async function applyCash(operation, entityId, baseVersion, payload) {
     receiptNumber: payload.receiptNumber ?? existing.receiptNumber,
     donorName: payload.donorName ?? existing.donorName,
     donorAddress: payload.donorAddress ?? existing.donorAddress,
+    donorContact: payload.donorContact ?? existing.donorContact,
     billNumber: payload.billNumber ?? existing.billNumber,
     paidBy: payload.paidBy ?? existing.paidBy
   });

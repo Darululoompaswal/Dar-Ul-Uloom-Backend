@@ -35,6 +35,7 @@ const createCashSchema = z.object({
     receiptNumber: nullableString,
     donorName: nullableString,
     donorAddress: nullableString,
+    donorContact: nullableString,
     billNumber: nullableString,
     paidBy: nullableString
   }),

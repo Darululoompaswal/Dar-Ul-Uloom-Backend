@@ -83,6 +83,13 @@ enum DocumentType {
   OTHER
 }
 
+enum TeacherDocumentType {
+  TEACHER_PHOTO
+  CNIC
+  QUALIFICATION_CERTIFICATE
+  OTHER
+}
+
 model User {
   id           String   @id @default(uuid())
   username     String   @unique
@@ -354,6 +361,7 @@ model Teacher {
   qualification  String?
   subject        String?
   joiningDate    DateTime?
+  photoUrl       String?
   status         String @default("ACTIVE")
   version        Int    @default(1)
 
@@ -362,12 +370,28 @@ model Teacher {
   deletedAt DateTime?
 
   departments      TeacherDepartment[]
+  documents        TeacherDocument[]
   timetableEntries TimetableEntry[]
   visits           Visit[]
   attendance       TeacherAttendance[]
 
   @@index([updatedAt])
   @@index([deletedAt])
+}
+
+model TeacherDocument {
+  id         String              @id @default(uuid())
+  teacherId  String
+  type       TeacherDocumentType
+  fileName   String
+  fileUrl    String
+  mimeType   String?
+  fileSize   Int?
+  uploadedAt DateTime            @default(now())
+
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([teacherId, type])
 }
 
 model TeacherAttendance {
@@ -698,6 +722,7 @@ model CashTransaction {
   receiptNumber String?
   donorName     String?
   donorAddress  String?
+  donorContact  String?
   billNumber    String?
   paidBy        String?
   version       Int                 @default(1)

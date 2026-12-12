@@ -185,6 +185,7 @@ function cashDetailFields(data) {
     receiptNumber: data.receiptNumber ?? null,
     donorName: data.donorName ?? null,
     donorAddress: data.donorAddress ?? null,
+    donorContact: data.donorContact ?? null,
     billNumber: data.billNumber ?? null,
     paidBy: data.paidBy ?? null
   };

@@ -4,6 +4,14 @@ const nullableString = z.string().trim().min(1).optional().nullable();
 const nullableDate = z.coerce.date().optional().nullable();
 const optional = (schema) => z.preprocess((value) => (value === "" ? undefined : value), schema.optional());
 
+const documentSchema = z.object({
+  type: z.enum(["TEACHER_PHOTO", "CNIC", "QUALIFICATION_CERTIFICATE", "OTHER"]),
+  fileName: z.string().min(1),
+  fileUrl: z.string().min(1),
+  mimeType: nullableString,
+  fileSize: z.number().int().nonnegative().optional().nullable()
+});
+
 const teacherFields = z.object({
   employeeNumber: z.string().trim().min(1),
   firstName: z.string().trim().min(1),
@@ -16,8 +24,10 @@ const teacherFields = z.object({
   qualification: nullableString,
   subject: nullableString,
   joiningDate: nullableDate,
+  photoUrl: nullableString,
   status: z.string().trim().min(1).optional(),
-  departmentIds: z.array(z.string().uuid()).max(50).optional()
+  departmentIds: z.array(z.string().uuid()).max(50).optional(),
+  documents: z.array(documentSchema).max(20).optional()
 });
 
 const idParams = z.object({ id: z.string().uuid() });

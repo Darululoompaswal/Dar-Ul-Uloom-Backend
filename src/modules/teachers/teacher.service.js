@@ -2,11 +2,22 @@ const prisma = require("../../config/prisma");
 const ApiError = require("../../utils/ApiError");
 const { getPagination } = require("../../utils/pagination");
 
-const teacherInclude = { departments: { include: { department: true } } };
+const teacherListInclude = {
+  departments: { include: { department: true } }
+};
+
+const teacherDetailInclude = {
+  departments: { include: { department: true } },
+  documents: { orderBy: { uploadedAt: "desc" } }
+};
 
 function splitTeacherPayload(data) {
-  const { departmentIds, ...teacher } = data;
-  return { teacher, departmentIds: departmentIds && [...new Set(departmentIds)] };
+  const { departmentIds, documents, ...teacher } = data;
+  return {
+    teacher,
+    departmentIds: departmentIds && [...new Set(departmentIds)],
+    documents
+  };
 }
 
 // The shared error handler has no Prisma-specific branch, so constraint
@@ -29,7 +40,7 @@ async function assertEmployeeNumberIsFree(employeeNumber, excludeId) {
 }
 
 async function create(data) {
-  const { teacher, departmentIds = [] } = splitTeacherPayload(data);
+  const { teacher, departmentIds = [], documents = [] } = splitTeacherPayload(data);
   await assertEmployeeNumberIsFree(teacher.employeeNumber);
 
   try {
@@ -42,9 +53,18 @@ async function create(data) {
         });
       }
 
+      if (documents.length) {
+        await tx.teacherDocument.createMany({
+          data: documents.map((document) => ({
+            ...document,
+            teacherId: created.id
+          }))
+        });
+      }
+
       return tx.teacher.findUnique({
         where: { id: created.id },
-        include: teacherInclude
+        include: teacherDetailInclude
       });
     });
   } catch (error) {
@@ -81,7 +101,7 @@ async function list(query) {
       skip,
       take: limit,
       orderBy: { createdAt: "desc" },
-      include: teacherInclude
+      include: teacherListInclude
     }),
     prisma.teacher.count({ where })
   ]);
@@ -92,7 +112,7 @@ async function list(query) {
 async function getById(id) {
   const teacher = await prisma.teacher.findFirst({
     where: { id, deletedAt: null },
-    include: teacherInclude
+    include: teacherDetailInclude
   });
 
   if (!teacher) throw new ApiError(404, "Teacher not found");
@@ -148,7 +168,7 @@ async function stats() {
 
 async function update(id, data) {
   await getById(id);
-  const { teacher, departmentIds } = splitTeacherPayload(data);
+  const { teacher, departmentIds, documents } = splitTeacherPayload(data);
   await assertEmployeeNumberIsFree(teacher.employeeNumber, id);
 
   try {
@@ -167,7 +187,16 @@ async function update(id, data) {
         }
       }
 
-      return tx.teacher.findUnique({ where: { id }, include: teacherInclude });
+      if (documents) {
+        await tx.teacherDocument.deleteMany({ where: { teacherId: id } });
+        if (documents.length) {
+          await tx.teacherDocument.createMany({
+            data: documents.map((document) => ({ ...document, teacherId: id }))
+          });
+        }
+      }
+
+      return tx.teacher.findUnique({ where: { id }, include: teacherDetailInclude });
     });
   } catch (error) {
     throw mapPrismaError(error);

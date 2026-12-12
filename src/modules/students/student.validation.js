@@ -147,7 +147,11 @@ const deleteStudentSchema = z.object({
 
 const assignClassSchema = z.object({
   body: z.object({
-    classId: z.string().uuid().nullable()
+    classId: z.string().uuid().nullable(),
+    /** When the previous class ended (`YYYY-MM-DD`). Defaults to today. */
+    previousEndDate: nullableDate,
+    /** When the new class started (`YYYY-MM-DD`). Defaults to today. */
+    startDate: nullableDate
   }),
   query: z.object({}),
   params: z.object({ id: z.string().uuid() })
@@ -158,7 +162,9 @@ const updateAdmissionPlacementSchema = z.object({
     .object({
       departmentId: z.string().uuid().optional(),
       academicYearId: z.string().uuid().optional(),
-      classId: z.string().uuid().nullable().optional()
+      classId: z.string().uuid().nullable().optional(),
+      previousEndDate: nullableDate,
+      startDate: nullableDate
     })
     .refine(
       (data) =>

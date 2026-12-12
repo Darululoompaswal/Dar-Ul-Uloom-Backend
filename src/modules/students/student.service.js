@@ -259,14 +259,16 @@ async function remove(id) {
   return { id: existing.id };
 }
 
-async function syncActiveEnrollment(tx, student, admission, classId) {
+async function syncActiveEnrollment(tx, student, admission, classId, dates = {}) {
   const activeEnrollment = student.enrollments.find((entry) => entry.status === "ACTIVE");
+  const previousEndDate = dates.previousEndDate ?? new Date();
+  const startDate = dates.startDate ?? new Date();
 
   if (!classId) {
     if (activeEnrollment) {
       await tx.studentEnrollment.update({
         where: { id: activeEnrollment.id },
-        data: { status: "TRANSFERRED", endDate: new Date() }
+        data: { status: "TRANSFERRED", endDate: previousEndDate }
       });
     }
     return;
@@ -283,7 +285,7 @@ async function syncActiveEnrollment(tx, student, admission, classId) {
     // Close the previous enrollment so class moves stay in history.
     await tx.studentEnrollment.update({
       where: { id: activeEnrollment.id },
-      data: { status: "TRANSFERRED", endDate: new Date() }
+      data: { status: "TRANSFERRED", endDate: previousEndDate }
     });
   }
 
@@ -293,6 +295,8 @@ async function syncActiveEnrollment(tx, student, admission, classId) {
       classId,
       departmentId: admission.departmentId,
       academicYearId: admission.academicYearId,
+      enrollmentDate: startDate,
+      startDate,
       status: "ACTIVE"
     }
   });
@@ -310,6 +314,10 @@ async function updateAdmissionPlacement(studentId, data) {
   const departmentId = data.departmentId ?? activeAdmission.departmentId;
   const academicYearId = data.academicYearId ?? activeAdmission.academicYearId;
   const classId = data.classId !== undefined ? data.classId : activeAdmission.classId;
+  const enrollmentDates = {
+    previousEndDate: data.previousEndDate,
+    startDate: data.startDate
+  };
 
   const [department, academicYear] = await Promise.all([
     prisma.department.findUnique({ where: { id: departmentId } }),
@@ -344,13 +352,13 @@ async function updateAdmissionPlacement(studentId, data) {
       entry.id === updatedAdmission.id ? { ...entry, ...updatedAdmission } : entry
     );
 
-    await syncActiveEnrollment(tx, student, updatedAdmission, classId ?? null);
+    await syncActiveEnrollment(tx, student, updatedAdmission, classId ?? null, enrollmentDates);
   });
 
   return getById(studentId);
 }
 
-async function assignClass(studentId, { classId }) {
+async function assignClass(studentId, { classId, previousEndDate, startDate }) {
   const student = await getById(studentId);
   const activeAdmission =
     student.admissions.find((entry) => entry.status === "ACTIVE") ?? student.admissions[0];
@@ -372,7 +380,10 @@ async function assignClass(studentId, { classId }) {
       data: { classId: classId ?? null }
     });
 
-    await syncActiveEnrollment(tx, student, updatedAdmission, classId ?? null);
+    await syncActiveEnrollment(tx, student, updatedAdmission, classId ?? null, {
+      previousEndDate,
+      startDate
+    });
   });
 
   return getById(studentId);

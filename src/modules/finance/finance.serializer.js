@@ -27,6 +27,7 @@ function serializeCashTransaction(row) {
     receiptNumber: row.receiptNumber ?? null,
     donorName: row.donorName ?? null,
     donorAddress: row.donorAddress ?? null,
+    donorContact: row.donorContact ?? null,
     billNumber: row.billNumber ?? null,
     paidBy: row.paidBy ?? null,
     createdAt: row.createdAt.toISOString()

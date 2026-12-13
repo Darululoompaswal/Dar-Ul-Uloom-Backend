@@ -248,12 +248,26 @@ async function remove(id) {
 
   if (!existing) throw new ApiError(404, "Student not found");
 
-  await prisma.student.update({
-    where: { id },
-    data: {
-      deletedAt: new Date(),
-      version: { increment: 1 }
-    }
+  const now = new Date();
+
+  await prisma.$transaction(async (tx) => {
+    // Soft-delete must release the class — otherwise class delete stays blocked by
+    // ACTIVE admissions/enrollments that still point at this student.
+    await tx.studentAdmission.updateMany({
+      where: { studentId: id, status: "ACTIVE" },
+      data: { status: "CANCELLED", classId: null }
+    });
+    await tx.studentEnrollment.updateMany({
+      where: { studentId: id, status: "ACTIVE" },
+      data: { status: "TRANSFERRED", endDate: now }
+    });
+    await tx.student.update({
+      where: { id },
+      data: {
+        deletedAt: now,
+        version: { increment: 1 }
+      }
+    });
   });
 
   return { id: existing.id };

@@ -77,8 +77,23 @@ async function remove(id) {
   const existing = await prisma.class.findFirst({ where: { id, deletedAt: null } });
   if (!existing) throw new ApiError(404, "Class not found");
 
+  // Soft-deleted students used to leave ACTIVE admissions on the class; clear those
+  // so a prior student delete no longer blocks removing the class.
+  await prisma.studentAdmission.updateMany({
+    where: {
+      classId: id,
+      status: "ACTIVE",
+      student: { deletedAt: { not: null } }
+    },
+    data: { status: "CANCELLED", classId: null }
+  });
+
   const activeAdmissions = await prisma.studentAdmission.count({
-    where: { classId: id, status: "ACTIVE" }
+    where: {
+      classId: id,
+      status: "ACTIVE",
+      student: { deletedAt: null }
+    }
   });
   if (activeAdmissions > 0) {
     throw new ApiError(409, "Cannot delete a class with active student admissions");

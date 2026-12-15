@@ -3,8 +3,10 @@ const path = require("path");
 const crypto = require("crypto");
 const multer = require("multer");
 const ApiError = require("../../utils/ApiError");
+const env = require("../../config/env");
 
-const UPLOAD_ROOT = path.join(__dirname, "..", "..", "..", "uploads");
+/** Prefer UPLOAD_DIR env (Railway Volume mount). Falls back to repo ./uploads. */
+const UPLOAD_ROOT = path.resolve(env.UPLOAD_DIR || path.join(__dirname, "..", "..", "..", "uploads"));
 const UPLOAD_FOLDER = "students";
 const UPLOAD_DIR = path.join(UPLOAD_ROOT, UPLOAD_FOLDER);
 const MAX_FILE_SIZE = 5 * 1024 * 1024;

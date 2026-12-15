@@ -1,4 +1,5 @@
 const logger = require("../config/logger");
+const { mapPrismaError } = require("../utils/prisma-error");
 
 function notFound(req, res) {
   res.status(404).json({
@@ -8,13 +9,18 @@ function notFound(req, res) {
 }
 
 function errorHandler(err, req, res, next) {
-  logger.error(err.message, { stack: err.stack });
+  const normalized = mapPrismaError(err);
 
-  const statusCode = err.statusCode || 500;
+  logger.error(normalized.message, {
+    stack: normalized.stack || err.stack,
+    code: err.code
+  });
+
+  const statusCode = normalized.statusCode || 500;
   res.status(statusCode).json({
     success: false,
-    message: err.isOperational ? err.message : "Internal server error",
-    details: err.details || undefined
+    message: normalized.isOperational ? normalized.message : "Internal server error",
+    details: normalized.details || undefined
   });
 }
 

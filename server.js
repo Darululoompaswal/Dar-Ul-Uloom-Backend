@@ -5,11 +5,13 @@ const env = require("./src/config/env");
 const logger = require("./src/config/logger");
 const { startBackupJob } = require("./src/jobs/backup.job");
 const { startSyncJob } = require("./src/jobs/sync.job");
+const { startIdempotencyCleanupJob } = require("./src/jobs/idempotency.job");
 
 const server = app.listen(env.PORT, env.HOST, () => {
   logger.info(`Madrassa Management API running on ${env.HOST}:${env.PORT}`);
   startBackupJob();
   startSyncJob();
+  startIdempotencyCleanupJob();
 });
 
 function shutdown(signal) {

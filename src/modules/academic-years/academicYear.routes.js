@@ -5,6 +5,7 @@ const { authenticate } = require("../../middleware/auth.middleware");
 const authorize = require("../../middleware/role.middleware");
 const { forbidRoles } = require("../../middleware/role.middleware");
 const audit = require("../../middleware/audit.middleware");
+const idempotency = require("../../middleware/idempotency.middleware");
 const {
   listSchema,
   idSchema,
@@ -23,6 +24,7 @@ router.get("/:id", validate(idSchema), controller.getById);
 router.post(
   "/",
   writeRoles,
+  idempotency(),
   validate(createSchema),
   audit("CREATE", "ACADEMIC_YEAR", (_, body) => body?.data?.id),
   controller.create
@@ -30,6 +32,7 @@ router.post(
 router.patch(
   "/:id",
   writeRoles,
+  idempotency(),
   validate(updateSchema),
   audit("UPDATE", "ACADEMIC_YEAR", (req) => req.params.id),
   controller.update
@@ -37,6 +40,7 @@ router.patch(
 router.post(
   "/:id/set-current",
   writeRoles,
+  idempotency(),
   validate(idSchema),
   audit("UPDATE", "ACADEMIC_YEAR_CURRENT", (req) => req.params.id),
   controller.setCurrent
@@ -44,6 +48,7 @@ router.post(
 router.delete(
   "/:id",
   deleteRoles,
+  idempotency(),
   validate(idSchema),
   audit("DELETE", "ACADEMIC_YEAR", (req) => req.params.id),
   controller.remove

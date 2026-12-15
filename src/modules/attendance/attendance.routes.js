@@ -29,6 +29,7 @@ router.put(
 router.delete(
   "/sessions/:id",
   authorize("SUPER_ADMIN"),
+  idempotency(),
   validate(sessionIdSchema),
   audit("DELETE", "ATTENDANCE", (req) => req.params.id),
   controller.remove

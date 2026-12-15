@@ -1,0 +1,5 @@
+-- AlterTable
+ALTER TABLE "IdempotencyKey" ADD COLUMN IF NOT EXISTS "status" TEXT NOT NULL DEFAULT 'COMPLETED';
+ALTER TABLE "IdempotencyKey" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+CREATE INDEX IF NOT EXISTS "IdempotencyKey_status_idx" ON "IdempotencyKey"("status");

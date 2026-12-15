@@ -5,6 +5,7 @@ const { authenticate } = require("../../middleware/auth.middleware");
 const authorize = require("../../middleware/role.middleware");
 const { forbidRoles } = require("../../middleware/role.middleware");
 const audit = require("../../middleware/audit.middleware");
+const idempotency = require("../../middleware/idempotency.middleware");
 const {
   listClassesSchema,
   createClassSchema,
@@ -31,6 +32,7 @@ router.get(
 router.post(
   "/:classId/lectures",
   authorize("SUPER_ADMIN", "DATA_ENTRY", "TEACHER"),
+  idempotency(),
   validate(createLectureSchema),
   audit("CREATE", "CLASS_LECTURE", (_, body) => body?.data?.id),
   lecturesController.create
@@ -38,6 +40,7 @@ router.post(
 router.post(
   "/",
   authorize("SUPER_ADMIN", "DATA_ENTRY"),
+  idempotency(),
   validate(createClassSchema),
   audit("CREATE", "CLASS", (_, body) => body?.data?.id),
   controller.create
@@ -45,6 +48,7 @@ router.post(
 router.patch(
   "/:id",
   authorize("SUPER_ADMIN", "DATA_ENTRY"),
+  idempotency(),
   validate(updateClassSchema),
   audit("UPDATE", "CLASS", (req) => req.params.id),
   controller.update
@@ -52,6 +56,7 @@ router.patch(
 router.delete(
   "/:id",
   authorize("SUPER_ADMIN"),
+  idempotency(),
   validate(deleteClassSchema),
   audit("DELETE", "CLASS", (req) => req.params.id),
   controller.remove

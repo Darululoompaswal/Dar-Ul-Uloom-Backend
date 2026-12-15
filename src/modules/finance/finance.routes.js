@@ -66,6 +66,7 @@ router.put(
 router.delete(
   "/cash-transactions/:id",
   cashbookRoles,
+  idempotency(),
   validate(financeIdSchema),
   audit("DELETE", "CASH_TRANSACTION", (req) => req.params.id),
   controller.deleteCash
@@ -75,6 +76,7 @@ router.get("/salaries", payrollRoles, validate(listSalarySchema), controller.lis
 router.post(
   "/salaries",
   payrollRoles,
+  idempotency(),
   validate(createSalarySchema),
   audit("CREATE", "SALARY_RECORD", (_, body) => body?.data?.id),
   controller.createSalary
@@ -82,6 +84,7 @@ router.post(
 router.put(
   "/salaries/:id",
   payrollRoles,
+  idempotency(),
   validate(updateSalarySchema),
   audit("UPDATE", "SALARY_RECORD", (req) => req.params.id),
   controller.updateSalary
@@ -89,6 +92,7 @@ router.put(
 router.delete(
   "/salaries/:id",
   payrollRoles,
+  idempotency(),
   validate(financeIdSchema),
   audit("DELETE", "SALARY_RECORD", (req) => req.params.id),
   controller.deleteSalary
@@ -98,6 +102,7 @@ router.get("/fees", payrollRoles, validate(listFeeSchema), controller.listFees);
 router.post(
   "/fees",
   payrollRoles,
+  idempotency(),
   validate(createFeeSchema),
   audit("CREATE", "FEE_RECORD", (_, body) => body?.data?.id),
   controller.createFee
@@ -105,6 +110,7 @@ router.post(
 router.put(
   "/fees/:id",
   payrollRoles,
+  idempotency(),
   validate(updateFeeSchema),
   audit("UPDATE", "FEE_RECORD", (req) => req.params.id),
   controller.updateFee
@@ -112,6 +118,7 @@ router.put(
 router.delete(
   "/fees/:id",
   payrollRoles,
+  idempotency(),
   validate(financeIdSchema),
   audit("DELETE", "FEE_RECORD", (req) => req.params.id),
   controller.deleteFee
@@ -121,6 +128,7 @@ router.get("/khata-entries", cashbookRoles, validate(listKhataSchema), controlle
 router.post(
   "/khata-entries",
   cashbookRoles,
+  idempotency(),
   validate(createKhataSchema),
   audit("CREATE", "KHATA_ENTRY", (_, body) => body?.data?.id),
   controller.createKhata
@@ -128,6 +136,7 @@ router.post(
 router.put(
   "/khata-entries/:id",
   cashbookRoles,
+  idempotency(),
   validate(updateKhataSchema),
   audit("UPDATE", "KHATA_ENTRY", (req) => req.params.id),
   controller.updateKhata
@@ -135,6 +144,7 @@ router.put(
 router.delete(
   "/khata-entries/:id",
   cashbookRoles,
+  idempotency(),
   validate(financeIdSchema),
   audit("DELETE", "KHATA_ENTRY", (req) => req.params.id),
   controller.deleteKhata
@@ -144,6 +154,7 @@ router.get("/supply-expenses", cashbookRoles, validate(listSupplySchema), contro
 router.post(
   "/supply-expenses",
   cashbookRoles,
+  idempotency(),
   validate(createSupplySchema),
   audit("CREATE", "SUPPLY_EXPENSE", (_, body) => body?.data?.id),
   controller.createSupply
@@ -151,6 +162,7 @@ router.post(
 router.put(
   "/supply-expenses/:id",
   cashbookRoles,
+  idempotency(),
   validate(updateSupplySchema),
   audit("UPDATE", "SUPPLY_EXPENSE", (req) => req.params.id),
   controller.updateSupply
@@ -158,6 +170,7 @@ router.put(
 router.delete(
   "/supply-expenses/:id",
   cashbookRoles,
+  idempotency(),
   validate(financeIdSchema),
   audit("DELETE", "SUPPLY_EXPENSE", (req) => req.params.id),
   controller.deleteSupply
@@ -167,6 +180,7 @@ router.get("/inventory-items", cashbookRoles, validate(listInventorySchema), con
 router.post(
   "/inventory-items",
   cashbookRoles,
+  idempotency(),
   validate(createInventorySchema),
   audit("CREATE", "FINANCE_INVENTORY", (_, body) => body?.data?.id),
   controller.createInventory
@@ -174,6 +188,7 @@ router.post(
 router.put(
   "/inventory-items/:id",
   cashbookRoles,
+  idempotency(),
   validate(updateInventorySchema),
   audit("UPDATE", "FINANCE_INVENTORY", (req) => req.params.id),
   controller.updateInventory
@@ -181,6 +196,7 @@ router.put(
 router.delete(
   "/inventory-items/:id",
   cashbookRoles,
+  idempotency(),
   validate(financeIdSchema),
   audit("DELETE", "FINANCE_INVENTORY", (req) => req.params.id),
   controller.deleteInventory
@@ -201,6 +217,7 @@ router.get(
 router.post(
   "/inventory-usages",
   cashbookRoles,
+  idempotency(),
   validate(createInventoryUsageSchema),
   audit("CREATE", "FINANCE_INVENTORY_USAGE", (_, body) => body?.data?.id),
   controller.createInventoryUsage
@@ -210,6 +227,7 @@ router.get("/sponsors", cashbookRoles, validate(listSponsorSchema), controller.l
 router.post(
   "/sponsors",
   cashbookRoles,
+  idempotency(),
   validate(createSponsorSchema),
   audit("CREATE", "FINANCE_SPONSOR", (_, body) => body?.data?.id),
   controller.createSponsor
@@ -217,6 +235,7 @@ router.post(
 router.put(
   "/sponsors/:id",
   cashbookRoles,
+  idempotency(),
   validate(updateSponsorSchema),
   audit("UPDATE", "FINANCE_SPONSOR", (req) => req.params.id),
   controller.updateSponsor
@@ -224,6 +243,7 @@ router.put(
 router.delete(
   "/sponsors/:id",
   cashbookRoles,
+  idempotency(),
   validate(financeIdSchema),
   audit("DELETE", "FINANCE_SPONSOR", (req) => req.params.id),
   controller.deleteSponsor
@@ -231,6 +251,7 @@ router.delete(
 router.put(
   "/sponsors/:id/students/:studentId/performance",
   cashbookRoles,
+  idempotency(),
   validate(upsertSponsorPerformanceSchema),
   audit("UPDATE", "FINANCE_SPONSOR_PERFORMANCE", (req) => req.params.id),
   controller.upsertSponsorPerformance

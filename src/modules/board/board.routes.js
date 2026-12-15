@@ -5,6 +5,7 @@ const { authenticate } = require("../../middleware/auth.middleware");
 const authorize = require("../../middleware/role.middleware");
 const { forbidRoles } = require("../../middleware/role.middleware");
 const audit = require("../../middleware/audit.middleware");
+const idempotency = require("../../middleware/idempotency.middleware");
 const {
   listExamSchema,
   listRegistrationSchema,
@@ -28,6 +29,7 @@ router.get("/exams/:id", validate(idSchema), controller.getExam);
 router.post(
   "/exams",
   writeRoles,
+  idempotency(),
   validate(createExamSchema),
   audit("CREATE", "BOARD_EXAM", (_, body) => body?.data?.id),
   controller.createExam
@@ -35,6 +37,7 @@ router.post(
 router.put(
   "/exams/:id",
   writeRoles,
+  idempotency(),
   validate(updateExamSchema),
   audit("UPDATE", "BOARD_EXAM", (req) => req.params.id),
   controller.updateExam
@@ -42,6 +45,7 @@ router.put(
 router.delete(
   "/exams/:id",
   deleteRoles,
+  idempotency(),
   validate(idSchema),
   audit("DELETE", "BOARD_EXAM", (req) => req.params.id),
   controller.removeExam
@@ -52,6 +56,7 @@ router.get("/registrations/:id", validate(idSchema), controller.getRegistration)
 router.post(
   "/registrations",
   writeRoles,
+  idempotency(),
   validate(createRegistrationSchema),
   audit("CREATE", "BOARD_REGISTRATION", (_, body) => body?.data?.id),
   controller.createRegistration
@@ -59,6 +64,7 @@ router.post(
 router.put(
   "/registrations/:id",
   writeRoles,
+  idempotency(),
   validate(updateRegistrationSchema),
   audit("UPDATE", "BOARD_REGISTRATION", (req) => req.params.id),
   controller.updateRegistration
@@ -66,6 +72,7 @@ router.put(
 router.delete(
   "/registrations/:id",
   deleteRoles,
+  idempotency(),
   validate(idSchema),
   audit("DELETE", "BOARD_REGISTRATION", (req) => req.params.id),
   controller.removeRegistration

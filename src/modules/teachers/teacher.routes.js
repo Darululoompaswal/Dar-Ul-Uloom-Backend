@@ -27,6 +27,7 @@ router.get("/:id/attendance", validate(listTeacherAttendanceSchema), controller.
 router.put(
   "/:id/attendance",
   writeRoles,
+  idempotency(),
   validate(upsertTeacherAttendanceSchema),
   audit("UPDATE", "TEACHER_ATTENDANCE", (req) => req.params.id),
   controller.upsertAttendance
@@ -34,6 +35,7 @@ router.put(
 router.delete(
   "/:id/attendance",
   writeRoles,
+  idempotency(),
   validate(deleteTeacherAttendanceSchema),
   audit("DELETE", "TEACHER_ATTENDANCE", (req) => req.params.id),
   controller.removeAttendance
@@ -41,6 +43,6 @@ router.delete(
 router.get("/:id", validate(teacherIdSchema), controller.getById);
 router.post("/", writeRoles, idempotency(), validate(createTeacherSchema), audit("CREATE", "TEACHER", (_, body) => body?.data?.id), controller.create);
 router.patch("/:id", writeRoles, idempotency(), validate(updateTeacherSchema), audit("UPDATE", "TEACHER", req => req.params.id), controller.update);
-router.delete("/:id", authorize("SUPER_ADMIN"), validate(teacherIdSchema), audit("DELETE", "TEACHER", req => req.params.id), controller.remove);
+router.delete("/:id", authorize("SUPER_ADMIN"), idempotency(), validate(teacherIdSchema), audit("DELETE", "TEACHER", req => req.params.id), controller.remove);
 
 module.exports = router;

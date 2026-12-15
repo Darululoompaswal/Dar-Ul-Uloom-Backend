@@ -12,6 +12,9 @@ const listClassesSchema = z.object({
   params: z.object({})
 });
 
+const MIN_CLASS_CAPACITY = 30;
+const capacityMinMessage = "Minimum number of students in a class is 30";
+
 const createClassSchema = z.object({
   body: z.object({
     id: z.string().uuid().optional(),
@@ -20,7 +23,7 @@ const createClassSchema = z.object({
     nameEn: z.string().trim().min(1),
     nameUr: z.string().trim().optional().nullable(),
     code: z.string().trim().optional().nullable(),
-    capacity: z.number().int().nonnegative().optional().nullable(),
+    capacity: z.number().int().min(MIN_CLASS_CAPACITY, capacityMinMessage),
     classType: z.string().trim().optional().nullable(),
     isActive: z.boolean().optional()
   }),
@@ -33,7 +36,7 @@ const updateClassSchema = z.object({
     nameEn: z.string().trim().min(1).optional(),
     nameUr: z.string().trim().optional().nullable(),
     code: z.string().trim().optional().nullable(),
-    capacity: z.number().int().nonnegative().optional().nullable(),
+    capacity: z.number().int().min(MIN_CLASS_CAPACITY, capacityMinMessage).optional().nullable(),
     classType: z.string().trim().optional().nullable(),
     isActive: z.boolean().optional()
   }),

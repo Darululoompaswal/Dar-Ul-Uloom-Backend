@@ -160,18 +160,32 @@ const assignClassSchema = z.object({
 const updateAdmissionPlacementSchema = z.object({
   body: z
     .object({
+      admissionNumber: z.string().trim().min(1).max(50).optional(),
+      registrationNumber: nullableString,
+      admissionDate: nullableDate,
       departmentId: z.string().uuid().optional(),
       academicYearId: z.string().uuid().optional(),
       classId: z.string().uuid().nullable().optional(),
+      previousInstitution: nullableString,
+      previousClass: nullableString,
+      previousEducationDetails: nullableString,
+      remarks: nullableString,
       previousEndDate: nullableDate,
       startDate: nullableDate
     })
     .refine(
       (data) =>
+        data.admissionNumber !== undefined ||
+        data.registrationNumber !== undefined ||
+        data.admissionDate !== undefined ||
         data.departmentId !== undefined ||
         data.academicYearId !== undefined ||
-        data.classId !== undefined,
-      { message: "At least one placement field is required" }
+        data.classId !== undefined ||
+        data.previousInstitution !== undefined ||
+        data.previousClass !== undefined ||
+        data.previousEducationDetails !== undefined ||
+        data.remarks !== undefined,
+      { message: "At least one admission field is required" }
     ),
   query: z.object({}),
   params: z.object({ id: z.string().uuid() })

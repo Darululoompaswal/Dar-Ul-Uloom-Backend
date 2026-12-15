@@ -452,15 +452,42 @@ async function updateAdmissionPlacement(studentId, data) {
 
   await prisma.$transaction(async (tx) => {
     const snapshot = await classHistorySnapshot(tx, classId ?? null);
+    const admissionPatch = {
+      departmentId,
+      academicYearId,
+      classId: classId ?? null,
+      ...snapshot
+    };
+    if (data.admissionNumber !== undefined) admissionPatch.admissionNumber = data.admissionNumber;
+    if (data.registrationNumber !== undefined) {
+      admissionPatch.registrationNumber = data.registrationNumber;
+    }
+    if (data.admissionDate !== undefined) admissionPatch.admissionDate = data.admissionDate;
+    if (data.previousInstitution !== undefined) {
+      admissionPatch.previousInstitution = data.previousInstitution;
+    }
+    if (data.previousClass !== undefined) admissionPatch.previousClass = data.previousClass;
+    if (data.previousEducationDetails !== undefined) {
+      admissionPatch.previousEducationDetails = data.previousEducationDetails;
+    }
+    if (data.remarks !== undefined) admissionPatch.remarks = data.remarks;
+
     const updatedAdmission = await tx.studentAdmission.update({
       where: { id: activeAdmission.id },
-      data: {
-        departmentId,
-        academicYearId,
-        classId: classId ?? null,
-        ...snapshot
-      }
+      data: admissionPatch
     });
+
+    // Keep the student-level reg no in sync when the admission one is the source of truth.
+    if (
+      data.registrationNumber !== undefined &&
+      data.registrationNumber &&
+      !student.registrationNumber
+    ) {
+      await tx.student.update({
+        where: { id: studentId },
+        data: { registrationNumber: data.registrationNumber, version: { increment: 1 } }
+      });
+    }
 
     student.admissions = student.admissions.map((entry) =>
       entry.id === updatedAdmission.id ? { ...entry, ...updatedAdmission } : entry

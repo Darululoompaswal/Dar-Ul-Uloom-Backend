@@ -1,5 +1,6 @@
 const prisma = require("../../config/prisma");
 const ApiError = require("../../utils/ApiError");
+const { uniqueConstraintIncludes } = require("../../utils/numbered-value");
 
 const classSelect = {
   id: true,
@@ -28,6 +29,42 @@ function list({ departmentId, academicYearId, includeInactive }) {
   });
 }
 
+function classPayload(data, departmentId, academicYearId) {
+  return {
+    departmentId,
+    academicYearId,
+    nameEn: data.nameEn,
+    nameUr: data.nameUr ?? null,
+    code: data.code ?? null,
+    capacity: data.capacity ?? null,
+    classType: data.classType ?? null,
+    isActive: data.isActive ?? true
+  };
+}
+
+/** Soft-deleted rows still occupy @@unique([departmentId, academicYearId, nameEn]). */
+async function reviveSoftDeletedClass(data, departmentId, academicYearId) {
+  const ghost = await prisma.class.findFirst({
+    where: {
+      departmentId,
+      academicYearId,
+      nameEn: data.nameEn,
+      deletedAt: { not: null }
+    },
+    select: { id: true }
+  });
+  if (!ghost) return null;
+
+  return prisma.class.update({
+    where: { id: ghost.id },
+    data: {
+      ...classPayload(data, departmentId, academicYearId),
+      deletedAt: null
+    },
+    select: classSelect
+  });
+}
+
 async function create(data) {
   const { id, departmentId, academicYearId } = data;
 
@@ -39,20 +76,29 @@ async function create(data) {
   if (!department) throw new ApiError(404, "Department not found");
   if (!academicYear) throw new ApiError(404, "Academic year not found");
 
-  return prisma.class.create({
-    data: {
-      ...(id ? { id } : {}),
-      departmentId,
-      academicYearId,
-      nameEn: data.nameEn,
-      nameUr: data.nameUr ?? null,
-      code: data.code ?? null,
-      capacity: data.capacity ?? null,
-      classType: data.classType ?? null,
-      isActive: data.isActive ?? true
-    },
-    select: classSelect
-  });
+  const revived = await reviveSoftDeletedClass(data, departmentId, academicYearId);
+  if (revived) return revived;
+
+  try {
+    return await prisma.class.create({
+      data: {
+        ...(id ? { id } : {}),
+        ...classPayload(data, departmentId, academicYearId)
+      },
+      select: classSelect
+    });
+  } catch (error) {
+    if (
+      uniqueConstraintIncludes(error, "nameEn") ||
+      (error?.code === "P2002" &&
+        Array.isArray(error.meta?.target) &&
+        error.meta.target.includes("nameEn"))
+    ) {
+      const recovered = await reviveSoftDeletedClass(data, departmentId, academicYearId);
+      if (recovered) return recovered;
+    }
+    throw error;
+  }
 }
 
 async function update(id, data) {
@@ -99,9 +145,16 @@ async function remove(id) {
     throw new ApiError(409, "Cannot delete a class with active student admissions");
   }
 
+  // Free the (departmentId, academicYearId, nameEn) unique slot so the same
+  // English name can be reused after delete. List queries hide soft-deleted rows,
+  // which previously made this look like a false "already exists" error.
   await prisma.class.update({
     where: { id },
-    data: { deletedAt: new Date(), isActive: false }
+    data: {
+      deletedAt: new Date(),
+      isActive: false,
+      nameEn: `${existing.nameEn}__deleted__${Date.now()}`
+    }
   });
   return { id };
 }

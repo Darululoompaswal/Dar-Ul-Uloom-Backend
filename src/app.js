@@ -61,6 +61,44 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+/** SUPER_ADMIN-only: confirm uploads land on the persistent volume. */
+app.get("/api/health/storage", require("./middleware/auth.middleware").authenticate, (req, res, next) => {
+  const ApiError = require("./utils/ApiError");
+  if (req.user?.role !== "SUPER_ADMIN") {
+    return next(new ApiError(403, "Forbidden"));
+  }
+  const fs = require("fs");
+  const path = require("path");
+  const { UPLOAD_ROOT, UPLOAD_FOLDER } = require("./modules/uploads/upload.middleware");
+  const studentsDir = path.join(UPLOAD_ROOT, UPLOAD_FOLDER);
+  const markerPath = path.join(UPLOAD_ROOT, ".volume-ok");
+  let studentFiles = [];
+  try {
+    studentFiles = fs.readdirSync(studentsDir).slice(0, 20);
+  } catch {
+    studentFiles = [];
+  }
+  let marker = null;
+  try {
+    marker = fs.readFileSync(markerPath, "utf8").trim();
+  } catch {
+    marker = null;
+  }
+  res.json({
+    success: true,
+    data: {
+      uploadRoot: UPLOAD_ROOT,
+      studentsDir,
+      uploadDirEnv: process.env.UPLOAD_DIR || null,
+      volumeMount: process.env.RAILWAY_VOLUME_MOUNT_PATH || null,
+      marker,
+      studentFileCount: studentFiles.length,
+      studentFilesSample: studentFiles,
+      markerExists: Boolean(marker)
+    }
+  });
+});
+
 app.use("/uploads", createProtectedUploadRouter());
 
 app.use("/api/auth", authRoutes);

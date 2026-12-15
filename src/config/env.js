@@ -18,13 +18,15 @@ module.exports = {
   CORS_ORIGIN: process.env.CORS_ORIGIN || "",
   BACKUP_DIR: process.env.BACKUP_DIR || "./backups",
   /**
-   * Uploaded photos/docs root.
-   * Prefer explicit UPLOAD_DIR, then Railway volume mount, then local ./uploads.
+   * Uploaded photos/docs root (contains `students/`).
+   * Prefer UPLOAD_DIR, else `<volume-mount>/uploads`, else local ./uploads.
+   * Mount the Railway volume at `/data` and set UPLOAD_DIR=/data/uploads.
    */
   UPLOAD_DIR:
     process.env.UPLOAD_DIR ||
-    process.env.RAILWAY_VOLUME_MOUNT_PATH ||
-    "./uploads",
+    (process.env.RAILWAY_VOLUME_MOUNT_PATH
+      ? `${process.env.RAILWAY_VOLUME_MOUNT_PATH.replace(/\/$/, "")}/uploads`
+      : "./uploads"),
   BACKUP_CRON: process.env.BACKUP_CRON || "0 2 * * *",
   SYNC_CRON: process.env.SYNC_CRON || "*/1 * * * *",
   CLOUD_API_URL: process.env.CLOUD_API_URL || "",

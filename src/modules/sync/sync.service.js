@@ -1,5 +1,9 @@
 const prisma = require("../../config/prisma");
 const ApiError = require("../../utils/ApiError");
+const {
+  nextNumberedValue,
+  uniqueConstraintIncludes
+} = require("../../utils/numbered-value");
 const { SYNC_ENTITIES } = require("./sync.validation");
 const attendanceService = require("../attendance/attendance.service");
 const financeService = require("../finance/finance.service");
@@ -208,22 +212,38 @@ async function applyOne(userId, mutation) {
 
 async function applyStudent(operation, entityId, baseVersion, payload) {
   if (operation === "CREATE") {
-    const created = await prisma.student.create({
-      data: {
-        ...(payload.id ? { id: payload.id } : {}),
-        registrationNumber: payload.registrationNumber ?? null,
-        fullNameEn: payload.fullNameEn ?? null,
-        fullNameUr: payload.fullNameUr ?? null,
-        fatherNameEn: payload.fatherNameEn ?? null,
-        fatherNameUr: payload.fatherNameUr ?? null,
-        dateOfBirth: payload.dateOfBirth ? new Date(payload.dateOfBirth) : null,
-        gender: payload.gender ?? null,
-        phonePrimary: payload.phonePrimary ?? null,
-        status: payload.status ?? "ACTIVE",
-        version: 1
+    let registrationNumber = payload.registrationNumber ?? null;
+
+    for (let attempt = 0; attempt < 25; attempt++) {
+      try {
+        const created = await prisma.student.create({
+          data: {
+            ...(payload.id && attempt === 0 ? { id: payload.id } : {}),
+            registrationNumber,
+            fullNameEn: payload.fullNameEn ?? null,
+            fullNameUr: payload.fullNameUr ?? null,
+            fatherNameEn: payload.fatherNameEn ?? null,
+            fatherNameUr: payload.fatherNameUr ?? null,
+            dateOfBirth: payload.dateOfBirth ? new Date(payload.dateOfBirth) : null,
+            gender: payload.gender ?? null,
+            phonePrimary: payload.phonePrimary ?? null,
+            status: payload.status ?? "ACTIVE",
+            version: 1
+          }
+        });
+        return { status: "applied", entityId: created.id, version: created.version, data: created };
+      } catch (error) {
+        if (!uniqueConstraintIncludes(error, "registrationNumber")) throw error;
+        const next = nextNumberedValue(registrationNumber);
+        if (!next) throw new ApiError(409, "Registration number is already in use");
+        registrationNumber = next;
       }
-    });
-    return { status: "applied", entityId: created.id, version: created.version, data: created };
+    }
+
+    throw new ApiError(
+      409,
+      "Registration number is already in use and could not be auto-incremented"
+    );
   }
 
   const existing = await prisma.student.findFirst({ where: { id: entityId, deletedAt: null } });

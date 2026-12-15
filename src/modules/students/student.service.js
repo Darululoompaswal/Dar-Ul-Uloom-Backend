@@ -3,17 +3,56 @@ const path = require("path");
 const prisma = require("../../config/prisma");
 const ApiError = require("../../utils/ApiError");
 const { getPagination } = require("../../utils/pagination");
+const {
+  nextNumberedValue,
+  uniqueConstraintIncludes
+} = require("../../utils/numbered-value");
 const { UPLOAD_ROOT } = require("../uploads/upload.middleware");
 
 const UPLOAD_URL_PREFIX = "/uploads/";
 const UPLOAD_BASE = path.resolve(UPLOAD_ROOT);
+
+const REGISTRATION_RETRY_LIMIT = 25;
 
 function splitStudentPayload(data) {
   const { guardians, admission, documents, statusReason, statusEffectiveDate, ...student } = data;
   return { student, guardians, admission, documents, statusReason, statusEffectiveDate };
 }
 
-async function create(data) {
+function cloneCreatePayload(data) {
+  return {
+    ...data,
+    guardians: Array.isArray(data.guardians) ? data.guardians.map((entry) => ({ ...entry })) : data.guardians,
+    documents: Array.isArray(data.documents) ? data.documents.map((entry) => ({ ...entry })) : data.documents,
+    admission: data.admission ? { ...data.admission } : data.admission
+  };
+}
+
+function bumpRegistrationFields(payload) {
+  const current = payload.registrationNumber;
+  const next = nextNumberedValue(current);
+  if (!next) return null;
+
+  const nextPayload = { ...payload, registrationNumber: next };
+  if (!payload.admission) return nextPayload;
+
+  const admission = { ...payload.admission };
+  const currentText = String(current ?? "").trim();
+  if (
+    admission.registrationNumber == null ||
+    String(admission.registrationNumber).trim() === "" ||
+    String(admission.registrationNumber).trim() === currentText
+  ) {
+    admission.registrationNumber = next;
+  }
+  if (admission.admissionNumber != null && String(admission.admissionNumber).trim() === currentText) {
+    admission.admissionNumber = next;
+  }
+  nextPayload.admission = admission;
+  return nextPayload;
+}
+
+async function createOnce(data) {
   const { student, guardians = [], admission, documents = [] } = splitStudentPayload(data);
 
   return prisma.$transaction(async (tx) => {
@@ -87,6 +126,44 @@ async function create(data) {
       }
     });
   });
+}
+
+async function create(data) {
+  let payload = cloneCreatePayload(data);
+
+  for (let attempt = 0; attempt < REGISTRATION_RETRY_LIMIT; attempt++) {
+    try {
+      return await createOnce(payload);
+    } catch (error) {
+      if (uniqueConstraintIncludes(error, "registrationNumber")) {
+        const bumped = bumpRegistrationFields(payload);
+        if (!bumped) {
+          throw new ApiError(409, "Registration number is already in use");
+        }
+        payload = bumped;
+        continue;
+      }
+
+      if (uniqueConstraintIncludes(error, "admissionNumber") && payload.admission?.admissionNumber) {
+        const nextAdmissionNumber = nextNumberedValue(payload.admission.admissionNumber);
+        if (!nextAdmissionNumber) {
+          throw new ApiError(409, "Admission number is already in use");
+        }
+        payload = {
+          ...payload,
+          admission: { ...payload.admission, admissionNumber: nextAdmissionNumber }
+        };
+        continue;
+      }
+
+      throw error;
+    }
+  }
+
+  throw new ApiError(
+    409,
+    "Registration number is already in use and could not be auto-incremented"
+  );
 }
 
 async function list(query) {

@@ -42,14 +42,14 @@ async function getStore(role) {
     isFinance
       ? prisma.cashTransaction.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" } })
       : Promise.resolve([]),
-    isPayroll ? prisma.salaryRecord.findMany({ orderBy: { createdAt: "desc" } }) : Promise.resolve([]),
-    isPayroll ? prisma.feeRecord.findMany({ orderBy: { createdAt: "desc" } }) : Promise.resolve([]),
-    isFinance ? prisma.khataEntry.findMany({ orderBy: { createdAt: "desc" } }) : Promise.resolve([]),
-    isFinance ? prisma.supplyExpense.findMany({ orderBy: { createdAt: "desc" } }) : Promise.resolve([]),
+    isPayroll ? prisma.salaryRecord.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" } }) : Promise.resolve([]),
+    isPayroll ? prisma.feeRecord.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" } }) : Promise.resolve([]),
+    isFinance ? prisma.khataEntry.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" } }) : Promise.resolve([]),
+    isFinance ? prisma.supplyExpense.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" } }) : Promise.resolve([]),
     isFinance
       ? prisma.financeInventoryItem.findMany({ orderBy: { updatedAt: "desc" } })
       : Promise.resolve([]),
-    isFinance ? prisma.financeSponsor.findMany({ orderBy: { createdAt: "desc" } }) : Promise.resolve([])
+    isFinance ? prisma.financeSponsor.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" } }) : Promise.resolve([])
   ]);
 
   return {
@@ -66,8 +66,12 @@ async function getStore(role) {
 async function payrollSummaryTotals() {
   const month = currentMonthKey();
   const [salaries, feeRecords] = await Promise.all([
-    prisma.salaryRecord.findMany({ select: { status: true, month: true, amount: true } }),
+    prisma.salaryRecord.findMany({
+      where: { deletedAt: null },
+      select: { status: true, month: true, amount: true }
+    }),
     prisma.feeRecord.findMany({
+      where: { deletedAt: null },
       select: { month: true, feeAmount: true, concessionAmount: true, otherAmount: true }
     })
   ]);
@@ -236,7 +240,10 @@ async function deleteCashTransaction(id) {
 
 async function listSalaryRecords(query) {
   const rows = await prisma.salaryRecord.findMany({
-    where: query.status ? { status: query.status } : undefined,
+    where: {
+      deletedAt: null,
+      ...(query.status ? { status: query.status } : {})
+    },
     orderBy: { createdAt: "desc" }
   });
   return rows.map(serializeSalaryRecord);
@@ -282,7 +289,7 @@ async function updateSalaryRecord(id, data) {
 
 async function deleteSalaryRecord(id) {
   await assertExists("salaryRecord", id, "Salary record not found");
-  await prisma.salaryRecord.delete({ where: { id } });
+  await prisma.salaryRecord.update({ where: { id }, data: { deletedAt: new Date() } });
   return { id };
 }
 
@@ -303,7 +310,10 @@ function feePayload(data) {
 
 async function listFeeRecords(query) {
   const rows = await prisma.feeRecord.findMany({
-    where: query.month ? { month: query.month } : undefined,
+    where: {
+      deletedAt: null,
+      ...(query.month ? { month: query.month } : {})
+    },
     orderBy: { createdAt: "desc" }
   });
   return rows.map(serializeFeeRecord);
@@ -325,12 +335,12 @@ async function updateFeeRecord(id, data) {
 
 async function deleteFeeRecord(id) {
   await assertExists("feeRecord", id, "Fee record not found");
-  await prisma.feeRecord.delete({ where: { id } });
+  await prisma.feeRecord.update({ where: { id }, data: { deletedAt: new Date() } });
   return { id };
 }
 
 async function listKhataEntries() {
-  const rows = await prisma.khataEntry.findMany({ orderBy: { createdAt: "desc" } });
+  const rows = await prisma.khataEntry.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" } });
   return rows.map(serializeKhataEntry);
 }
 
@@ -366,13 +376,16 @@ async function updateKhataEntry(id, data) {
 
 async function deleteKhataEntry(id) {
   await assertExists("khataEntry", id, "Khata entry not found");
-  await prisma.khataEntry.delete({ where: { id } });
+  await prisma.khataEntry.update({ where: { id }, data: { deletedAt: new Date() } });
   return { id };
 }
 
 async function listSupplyExpenses(query) {
   const rows = await prisma.supplyExpense.findMany({
-    where: query.category ? { category: query.category } : undefined,
+    where: {
+      deletedAt: null,
+      ...(query.category ? { category: query.category } : {})
+    },
     orderBy: { createdAt: "desc" }
   });
   return rows.map(serializeSupplyExpense);
@@ -424,7 +437,7 @@ async function updateSupplyExpense(id, data) {
 
 async function deleteSupplyExpense(id) {
   await assertExists("supplyExpense", id, "Supply expense not found");
-  await prisma.supplyExpense.delete({ where: { id } });
+  await prisma.supplyExpense.update({ where: { id }, data: { deletedAt: new Date() } });
   return { id };
 }
 
@@ -545,7 +558,7 @@ async function getInventoryDailySummary(date) {
 }
 
 async function listSponsorRecords() {
-  const rows = await prisma.financeSponsor.findMany({ orderBy: { createdAt: "desc" } });
+  const rows = await prisma.financeSponsor.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" } });
   return rows.map(serializeSponsorRecord);
 }
 
@@ -650,13 +663,21 @@ async function upsertSponsorStudentPerformance(sponsorId, studentId, profile) {
 
 async function deleteSponsorRecord(id) {
   await assertExists("financeSponsor", id, "Sponsor record not found");
-  await prisma.financeSponsor.delete({ where: { id } });
+  await prisma.financeSponsor.update({ where: { id }, data: { deletedAt: new Date() } });
   return { id };
 }
 
 async function assertExists(model, id, message) {
-  const row = model === "cashTransaction"
-    ? await prisma.cashTransaction.findFirst({ where: { id, deletedAt: null }, select: { id: true } })
+  const softDeleteModels = new Set([
+    "cashTransaction",
+    "salaryRecord",
+    "feeRecord",
+    "khataEntry",
+    "supplyExpense",
+    "financeSponsor"
+  ]);
+  const row = softDeleteModels.has(model)
+    ? await prisma[model].findFirst({ where: { id, deletedAt: null }, select: { id: true } })
     : await prisma[model].findUnique({ where: { id }, select: { id: true } });
   if (!row) throw new ApiError(404, message);
 }

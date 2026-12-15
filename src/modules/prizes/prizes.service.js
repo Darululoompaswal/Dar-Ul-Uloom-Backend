@@ -53,6 +53,7 @@ async function list(query = {}) {
   const search = query.search?.trim();
   const studentId = query.studentId?.trim();
   const where = {
+    deletedAt: null,
     ...(studentId ? { studentId } : {}),
     ...(query.departmentId ? { departmentId: query.departmentId } : {}),
     ...(query.prizeType ? { prizeType: query.prizeType } : {}),
@@ -175,9 +176,14 @@ async function update(id, data) {
 }
 
 async function remove(id) {
-  const existing = await prisma.prizeAward.findUnique({ where: { id } });
+  const existing = await prisma.prizeAward.findFirst({
+    where: { id, deletedAt: null }
+  });
   if (!existing) throw new ApiError(404, "Prize not found");
-  await prisma.prizeAward.delete({ where: { id } });
+  await prisma.prizeAward.update({
+    where: { id },
+    data: { deletedAt: new Date() }
+  });
   return { id };
 }
 

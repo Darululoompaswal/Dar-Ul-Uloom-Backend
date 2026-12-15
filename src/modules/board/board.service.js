@@ -73,8 +73,8 @@ function serializeRegistration(row) {
 
 async function getStats() {
   const [exams, regs] = await Promise.all([
-    prisma.boardExam.findMany(),
-    prisma.boardRegistration.findMany()
+    prisma.boardExam.findMany({ where: { deletedAt: null } }),
+    prisma.boardRegistration.findMany({ where: { deletedAt: null } })
   ]);
   return {
     examsTotal: exams.length,
@@ -93,6 +93,7 @@ async function listExams(query = {}) {
   const { page, limit, skip } = getPagination(query);
   const search = query.search?.trim();
   const where = {
+    deletedAt: null,
     ...(query.department ? { department: query.department } : {}),
     ...(query.board ? { board: query.board } : {}),
     ...(query.result ? { result: query.result } : {}),
@@ -175,9 +176,14 @@ async function updateExam(id, data) {
 }
 
 async function removeExam(id) {
-  const existing = await prisma.boardExam.findUnique({ where: { id } });
+  const existing = await prisma.boardExam.findFirst({
+    where: { id, deletedAt: null }
+  });
   if (!existing) throw new ApiError(404, "Board exam not found");
-  await prisma.boardExam.delete({ where: { id } });
+  await prisma.boardExam.update({
+    where: { id },
+    data: { deletedAt: new Date() }
+  });
   return { id };
 }
 
@@ -185,6 +191,7 @@ async function listRegistrations(query = {}) {
   const { page, limit, skip } = getPagination(query);
   const search = query.search?.trim();
   const where = {
+    deletedAt: null,
     ...(query.department ? { department: query.department } : {}),
     ...(query.status ? { status: query.status } : {}),
     ...(query.studyYear ? { studyYear: Number(query.studyYear) } : {}),
@@ -259,9 +266,14 @@ async function updateRegistration(id, data) {
 }
 
 async function removeRegistration(id) {
-  const existing = await prisma.boardRegistration.findUnique({ where: { id } });
+  const existing = await prisma.boardRegistration.findFirst({
+    where: { id, deletedAt: null }
+  });
   if (!existing) throw new ApiError(404, "Board registration not found");
-  await prisma.boardRegistration.delete({ where: { id } });
+  await prisma.boardRegistration.update({
+    where: { id },
+    data: { deletedAt: new Date() }
+  });
   return { id };
 }
 

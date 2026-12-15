@@ -54,6 +54,7 @@ function serialize(row) {
 
 async function list(query = {}) {
   const where = {
+    deletedAt: null,
     ...(query.classId ? { classId: query.classId } : {}),
     ...(query.studentId ? { studentId: query.studentId } : {}),
     ...(query.academicYear ? { academicYear: query.academicYear } : {})
@@ -142,9 +143,14 @@ async function upsert(data) {
 }
 
 async function remove(id) {
-  const existing = await prisma.hifzAnnualResult.findUnique({ where: { id } });
+  const existing = await prisma.hifzAnnualResult.findFirst({
+    where: { id, deletedAt: null }
+  });
   if (!existing) throw new ApiError(404, "Hifz annual result not found");
-  await prisma.hifzAnnualResult.delete({ where: { id } });
+  await prisma.hifzAnnualResult.update({
+    where: { id },
+    data: { deletedAt: new Date() }
+  });
   return { id };
 }
 

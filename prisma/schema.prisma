@@ -252,11 +252,16 @@ model StudentAdmission {
 
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
+  /// Snapshot kept when class is hard-deleted so student history remains.
+  classNameEn String?
+  classNameUr String?
+  classCode   String?
+
   academicYear AcademicYear @relation(fields: [academicYearId], references: [id])
 
   department Department @relation(fields: [departmentId], references: [id])
 
-  class Class? @relation(fields: [classId], references: [id])
+  class Class? @relation(fields: [classId], references: [id], onDelete: SetNull)
 
   @@index([studentId, status])
   @@index([departmentId, classId])
@@ -312,8 +317,13 @@ model StudentEnrollment {
   id             String @id @default(uuid())
   studentId      String
   departmentId   String
-  classId        String
+  classId        String?
   academicYearId String
+
+  /// Snapshot kept when class is hard-deleted so student history remains.
+  classNameEn String?
+  classNameUr String?
+  classCode   String?
 
   rollNumber     String?
   enrollmentDate DateTime @default(now())
@@ -325,11 +335,11 @@ model StudentEnrollment {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  student Student @relation(fields: [studentId], references: [id])
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   department Department @relation(fields: [departmentId], references: [id])
 
-  class Class @relation(fields: [classId], references: [id])
+  class Class? @relation(fields: [classId], references: [id], onDelete: SetNull)
 
   academicYear AcademicYear @relation(fields: [academicYearId], references: [id])
 
@@ -451,9 +461,9 @@ model TimetableEntry {
 
   timetable Timetable @relation(fields: [timetableId], references: [id], onDelete: Cascade)
 
-  teacher Teacher @relation(fields: [teacherId], references: [id])
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
 
-  class Class @relation(fields: [classId], references: [id])
+  class Class @relation(fields: [classId], references: [id], onDelete: Cascade)
 }
 
 model AttendanceSession {
@@ -469,7 +479,7 @@ model AttendanceSession {
 
   department Department @relation(fields: [departmentId], references: [id])
 
-  class Class @relation(fields: [classId], references: [id])
+  class Class @relation(fields: [classId], references: [id], onDelete: Cascade)
 
   records AttendanceRecord[]
 
@@ -493,7 +503,7 @@ model AttendanceRecord {
 
   attendanceSession AttendanceSession @relation(fields: [attendanceSessionId], references: [id], onDelete: Cascade)
 
-  student Student @relation(fields: [studentId], references: [id])
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@unique([attendanceSessionId, studentId])
   @@index([updatedAt])
@@ -536,9 +546,9 @@ model Visit {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  student Student? @relation(fields: [studentId], references: [id])
+  student Student? @relation(fields: [studentId], references: [id], onDelete: SetNull)
 
-  teacher Teacher? @relation(fields: [teacherId], references: [id])
+  teacher Teacher? @relation(fields: [teacherId], references: [id], onDelete: SetNull)
 }
 
 model PrizeCategory {
@@ -563,7 +573,7 @@ model StudentPrize {
 
   createdAt DateTime @default(now())
 
-  student Student @relation(fields: [studentId], references: [id])
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   category PrizeCategory @relation(fields: [categoryId], references: [id])
 }
@@ -624,7 +634,7 @@ model Sponsorship {
 
   sponsor Sponsor @relation(fields: [sponsorId], references: [id])
 
-  student Student @relation(fields: [studentId], references: [id])
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
 }
 
 model BoardApplication {
@@ -644,7 +654,7 @@ model BoardApplication {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  student Student @relation(fields: [studentId], references: [id])
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
 }
 
 model AuditLog {
@@ -676,6 +686,18 @@ model SyncQueue {
   syncedAt   DateTime?
 
   @@index([status, createdAt])
+}
+
+/// Tombstones for hard-deleted entities so sync pull can drop local copies.
+model SyncDeletion {
+  id         String   @id @default(uuid())
+  entityType String
+  entityId   String
+  deletedAt  DateTime @default(now())
+
+  @@unique([entityType, entityId])
+  @@index([deletedAt])
+  @@index([entityType, deletedAt])
 }
 
 model BackupLog {
@@ -746,10 +768,12 @@ model SalaryRecord {
   notes        String?
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
+  deletedAt    DateTime?
 
   @@index([month])
   @@index([status])
   @@index([updatedAt])
+  @@index([deletedAt])
 }
 
 model FeeRecord {
@@ -766,11 +790,13 @@ model FeeRecord {
   notes            String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
+  deletedAt        DateTime?
 
   @@index([date])
   @@index([month])
   @@index([studentName])
   @@index([updatedAt])
+  @@index([deletedAt])
 }
 
 model KhataEntry {
@@ -783,10 +809,12 @@ model KhataEntry {
   description   String
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
+  deletedAt     DateTime?
 
   @@index([date])
   @@index([partyName])
   @@index([updatedAt])
+  @@index([deletedAt])
 }
 
 model SupplyExpense {
@@ -803,11 +831,13 @@ model SupplyExpense {
   quantity      Decimal        @default(1) @db.Decimal(12, 2)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
+  deletedAt     DateTime?
 
   @@index([date])
   @@index([category])
   @@index([payDate])
   @@index([updatedAt])
+  @@index([deletedAt])
 }
 
 model FinanceInventoryItem {
@@ -856,8 +886,10 @@ model FinanceSponsor {
   isActive       Boolean   @default(true)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
 
   @@index([updatedAt])
+  @@index([deletedAt])
   @@map("finance_sponsors")
 }
 
@@ -943,11 +975,13 @@ model HifzAnnualResult {
   terms            Json
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
+  deletedAt        DateTime?
 
   @@unique([classId, studentId, academicYear])
   @@index([studentId])
   @@index([academicYear])
   @@index([updatedAt])
+  @@index([deletedAt])
 }
 
 model ExamResult {
@@ -967,12 +1001,14 @@ model ExamResult {
   remarks            String?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
+  deletedAt          DateTime?
 
   @@index([classId])
   @@index([studentId])
   @@index([examName])
   @@index([examDate])
   @@index([updatedAt])
+  @@index([deletedAt])
 }
 
 model PrizeAward {
@@ -990,10 +1026,12 @@ model PrizeAward {
   awardedDate        DateTime @db.Date
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
+  deletedAt          DateTime?
 
   @@index([departmentId])
   @@index([awardedDate])
   @@index([updatedAt])
+  @@index([deletedAt])
 }
 
 model BoardExam {
@@ -1014,12 +1052,14 @@ model BoardExam {
   notes                String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
+  deletedAt            DateTime?
 
   @@index([department])
   @@index([board])
   @@index([result])
   @@index([academicYear])
   @@index([updatedAt])
+  @@index([deletedAt])
 }
 
 model BoardRegistration {
@@ -1038,12 +1078,14 @@ model BoardRegistration {
   notes              String?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
+  deletedAt          DateTime?
 
   @@index([department])
   @@index([status])
   @@index([academicYear])
   @@index([registrationDate])
   @@index([updatedAt])
+  @@index([deletedAt])
 }
 
 model ClassLecture {

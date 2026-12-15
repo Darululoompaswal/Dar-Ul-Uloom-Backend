@@ -106,6 +106,7 @@ async function getChanges({ since, entities, cursor, limit = 200 }) {
   const take = Math.min(Math.max(Number(limit) || 200, 1), 500);
   const changes = {};
   let nextCursor = null;
+  const sinceDate = since ? new Date(since) : new Date(0);
 
   for (const entity of entityNames) {
     const delegate = ENTITY_DELEGATES[entity]();
@@ -115,7 +116,7 @@ async function getChanges({ since, entities, cursor, limit = 200 }) {
       take
     });
 
-    changes[entity] = rows.map((row) => ({
+    const mapped = rows.map((row) => ({
       id: row.id,
       deleted: Boolean(row.deletedAt),
       updatedAt: row.updatedAt?.toISOString?.() ?? null,
@@ -124,8 +125,31 @@ async function getChanges({ since, entities, cursor, limit = 200 }) {
       data: row.deletedAt ? null : row
     }));
 
-    const last = rows[rows.length - 1];
-    if (last && (!nextCursor || new Date(last.updatedAt) > new Date(nextCursor.updatedAt))) {
+    // Hard-deleted people/classes leave SyncDeletion tombstones (no deletedAt row).
+    if (entity === "student" || entity === "teacher" || entity === "class") {
+      const tombstones = await prisma.syncDeletion.findMany({
+        where: { entityType: entity, deletedAt: { gt: sinceDate } },
+        orderBy: [{ deletedAt: "asc" }, { entityId: "asc" }],
+        take
+      });
+      const seen = new Set(mapped.map((row) => row.id));
+      for (const tomb of tombstones) {
+        if (seen.has(tomb.entityId)) continue;
+        mapped.push({
+          id: tomb.entityId,
+          deleted: true,
+          updatedAt: tomb.deletedAt.toISOString(),
+          deletedAt: tomb.deletedAt.toISOString(),
+          version: null,
+          data: null
+        });
+      }
+    }
+
+    changes[entity] = mapped;
+
+    const last = mapped[mapped.length - 1];
+    if (last?.updatedAt && (!nextCursor || new Date(last.updatedAt) > new Date(nextCursor.updatedAt))) {
       nextCursor = { updatedAt: last.updatedAt, id: last.id };
     }
   }
@@ -253,11 +277,9 @@ async function applyStudent(operation, entityId, baseVersion, payload) {
   }
 
   if (operation === "DELETE") {
-    const updated = await prisma.student.update({
-      where: { id: entityId },
-      data: { deletedAt: new Date(), version: { increment: 1 } }
-    });
-    return { status: "applied", entityId, version: updated.version };
+    const studentService = require("../students/student.service");
+    await studentService.remove(entityId);
+    return { status: "applied", entityId, version: existing.version + 1 };
   }
 
   const updated = await prisma.student.update({
@@ -300,11 +322,9 @@ async function applyTeacher(operation, entityId, baseVersion, payload) {
   }
 
   if (operation === "DELETE") {
-    const updated = await prisma.teacher.update({
-      where: { id: entityId },
-      data: { deletedAt: new Date(), version: { increment: 1 } }
-    });
-    return { status: "applied", entityId, version: updated.version };
+    const teacherService = require("../teachers/teacher.service");
+    await teacherService.remove(entityId);
+    return { status: "applied", entityId, version: existing.version + 1 };
   }
 
   const updated = await prisma.teacher.update({

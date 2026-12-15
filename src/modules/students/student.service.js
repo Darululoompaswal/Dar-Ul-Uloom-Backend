@@ -1,5 +1,3 @@
-const fs = require("fs/promises");
-const path = require("path");
 const prisma = require("../../config/prisma");
 const ApiError = require("../../utils/ApiError");
 const { getPagination } = require("../../utils/pagination");
@@ -7,12 +5,26 @@ const {
   nextNumberedValue,
   uniqueConstraintIncludes
 } = require("../../utils/numbered-value");
-const { UPLOAD_ROOT } = require("../uploads/upload.middleware");
-
-const UPLOAD_URL_PREFIX = "/uploads/";
-const UPLOAD_BASE = path.resolve(UPLOAD_ROOT);
+const { removeLocalUpload, removeLocalUploads } = require("../../utils/upload-cleanup");
+const { recordSyncDeletion } = require("../../utils/sync-deletion");
 
 const REGISTRATION_RETRY_LIMIT = 25;
+
+async function classHistorySnapshot(txOrPrisma, classId) {
+  if (!classId) {
+    return { classNameEn: null, classNameUr: null, classCode: null };
+  }
+  const row = await txOrPrisma.class.findUnique({
+    where: { id: classId },
+    select: { nameEn: true, nameUr: true, code: true }
+  });
+  if (!row) return { classNameEn: null, classNameUr: null, classCode: null };
+  return {
+    classNameEn: row.nameEn,
+    classNameUr: row.nameUr ?? null,
+    classCode: row.code ?? null
+  };
+}
 
 function splitStudentPayload(data) {
   const { guardians, admission, documents, statusReason, statusEffectiveDate, ...student } = data;
@@ -76,9 +88,11 @@ async function createOnce(data) {
       });
     }
 
+    const admissionSnapshot = await classHistorySnapshot(tx, admission?.classId);
     await tx.studentAdmission.create({
       data: {
         ...admission,
+        ...admissionSnapshot,
         studentId: created.id
       }
     });
@@ -92,7 +106,8 @@ async function createOnce(data) {
           academicYearId: admission.academicYearId,
           enrollmentDate: admission.admissionDate ?? new Date(),
           startDate: admission.admissionDate ?? new Date(),
-          status: "ACTIVE"
+          status: "ACTIVE",
+          ...admissionSnapshot
         }
       });
     }
@@ -308,46 +323,50 @@ async function update(id, data) {
   });
 }
 
-async function removeLocalUpload(fileUrl) {
-  if (typeof fileUrl !== "string" || !fileUrl.startsWith(UPLOAD_URL_PREFIX)) return;
-
-  const target = path.resolve(UPLOAD_BASE, fileUrl.slice(UPLOAD_URL_PREFIX.length));
-  if (!target.startsWith(UPLOAD_BASE + path.sep)) return;
-
-  await fs.unlink(target).catch(() => {});
-}
-
 async function remove(id) {
   const existing = await prisma.student.findFirst({
     where: { id, deletedAt: null },
-    select: { id: true, version: true }
+    include: { documents: { select: { fileUrl: true } } }
   });
 
   if (!existing) throw new ApiError(404, "Student not found");
 
-  const now = new Date();
+  const fileUrls = [
+    existing.photoUrl,
+    ...existing.documents.map((doc) => doc.fileUrl)
+  ];
 
+  // Hard delete — cascade docs/guardians/admissions/enrollments via Prisma/DB FKs.
+  // Denormalized results (exam/board/hifz) keep name snapshots and are not FK-bound.
   await prisma.$transaction(async (tx) => {
-    // Soft-delete must release the class — otherwise class delete stays blocked by
-    // ACTIVE admissions/enrollments that still point at this student.
-    await tx.studentAdmission.updateMany({
-      where: { studentId: id, status: "ACTIVE" },
-      data: { status: "CANCELLED", classId: null }
-    });
-    await tx.studentEnrollment.updateMany({
-      where: { studentId: id, status: "ACTIVE" },
-      data: { status: "TRANSFERRED", endDate: now }
-    });
-    await tx.student.update({
-      where: { id },
-      data: {
-        deletedAt: now,
-        version: { increment: 1 }
-      }
-    });
+    await tx.student.delete({ where: { id } });
+    await recordSyncDeletion("student", id, tx);
   });
+  await removeLocalUploads(fileUrls);
 
   return { id: existing.id };
+}
+
+/** Permanently remove soft-deleted student ghosts (and their upload files). */
+async function purgeSoftDeletedStudents() {
+  const ghosts = await prisma.student.findMany({
+    where: { deletedAt: { not: null } },
+    include: { documents: { select: { fileUrl: true } } }
+  });
+  if (!ghosts.length) return 0;
+
+  const fileUrls = ghosts.flatMap((row) => [
+    row.photoUrl,
+    ...row.documents.map((doc) => doc.fileUrl)
+  ]);
+  await prisma.$transaction(async (tx) => {
+    for (const row of ghosts) {
+      await tx.student.delete({ where: { id: row.id } });
+      await recordSyncDeletion("student", row.id, tx);
+    }
+  });
+  await removeLocalUploads(fileUrls);
+  return ghosts.length;
 }
 
 async function syncActiveEnrollment(tx, student, admission, classId, dates = {}) {
@@ -380,6 +399,7 @@ async function syncActiveEnrollment(tx, student, admission, classId, dates = {})
     });
   }
 
+  const snapshot = await classHistorySnapshot(tx, classId);
   await tx.studentEnrollment.create({
     data: {
       studentId: student.id,
@@ -388,7 +408,8 @@ async function syncActiveEnrollment(tx, student, admission, classId, dates = {})
       academicYearId: admission.academicYearId,
       enrollmentDate: startDate,
       startDate,
-      status: "ACTIVE"
+      status: "ACTIVE",
+      ...snapshot
     }
   });
 }
@@ -430,12 +451,14 @@ async function updateAdmissionPlacement(studentId, data) {
   }
 
   await prisma.$transaction(async (tx) => {
+    const snapshot = await classHistorySnapshot(tx, classId ?? null);
     const updatedAdmission = await tx.studentAdmission.update({
       where: { id: activeAdmission.id },
       data: {
         departmentId,
         academicYearId,
-        classId: classId ?? null
+        classId: classId ?? null,
+        ...snapshot
       }
     });
 
@@ -466,9 +489,10 @@ async function assignClass(studentId, { classId, previousEndDate, startDate }) {
   }
 
   await prisma.$transaction(async (tx) => {
+    const snapshot = await classHistorySnapshot(tx, classId ?? null);
     const updatedAdmission = await tx.studentAdmission.update({
       where: { id: activeAdmission.id },
-      data: { classId: classId ?? null }
+      data: { classId: classId ?? null, ...snapshot }
     });
 
     await syncActiveEnrollment(tx, student, updatedAdmission, classId ?? null, {
@@ -480,4 +504,14 @@ async function assignClass(studentId, { classId, previousEndDate, startDate }) {
   return getById(studentId);
 }
 
-module.exports = { create, list, getById, update, remove, assignClass, updateAdmissionPlacement };
+module.exports = {
+  create,
+  list,
+  getById,
+  update,
+  remove,
+  assignClass,
+  updateAdmissionPlacement,
+  purgeSoftDeletedStudents,
+  removeLocalUpload
+};

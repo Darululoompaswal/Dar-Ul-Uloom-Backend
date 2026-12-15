@@ -1,6 +1,8 @@
 const prisma = require("../../config/prisma");
 const ApiError = require("../../utils/ApiError");
 const { getPagination } = require("../../utils/pagination");
+const { removeLocalUploads } = require("../../utils/upload-cleanup");
+const { recordSyncDeletion } = require("../../utils/sync-deletion");
 
 const teacherListInclude = {
   departments: { include: { department: true } }
@@ -204,17 +206,46 @@ async function update(id, data) {
 }
 
 async function remove(id) {
-  await getById(id);
+  const existing = await getById(id);
+  const fileUrls = (existing.documents ?? []).map((doc) => doc.fileUrl);
 
-  await prisma.teacher.update({
-    where: { id },
-    data: {
-      deletedAt: new Date(),
-      version: { increment: 1 }
-    }
+  await prisma.$transaction(async (tx) => {
+    // Keep class lecture history; only drop the live teacher link.
+    await tx.classLecture.updateMany({
+      where: { teacherId: id },
+      data: { teacherId: null }
+    });
+    await tx.teacher.delete({ where: { id } });
+    await recordSyncDeletion("teacher", id, tx);
   });
 
+  await removeLocalUploads(fileUrls);
   return { id };
+}
+
+/** Permanently remove soft-deleted teacher ghosts (and their upload files). */
+async function purgeSoftDeletedTeachers() {
+  const ghosts = await prisma.teacher.findMany({
+    where: { deletedAt: { not: null } },
+    include: { documents: { select: { fileUrl: true } } }
+  });
+  if (!ghosts.length) return 0;
+
+  const fileUrls = ghosts.flatMap((row) => row.documents.map((doc) => doc.fileUrl));
+  const ids = ghosts.map((row) => row.id);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.classLecture.updateMany({
+      where: { teacherId: { in: ids } },
+      data: { teacherId: null }
+    });
+    for (const ghostId of ids) {
+      await tx.teacher.delete({ where: { id: ghostId } });
+      await recordSyncDeletion("teacher", ghostId, tx);
+    }
+  });
+  await removeLocalUploads(fileUrls);
+  return ghosts.length;
 }
 
 function toDateOnly(value) {
@@ -306,5 +337,6 @@ module.exports = {
   remove,
   listAttendance,
   upsertAttendance,
-  removeAttendance
+  removeAttendance,
+  purgeSoftDeletedTeachers
 };

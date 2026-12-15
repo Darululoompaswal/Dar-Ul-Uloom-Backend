@@ -1,6 +1,7 @@
 const prisma = require("../../config/prisma");
 const ApiError = require("../../utils/ApiError");
 const { uniqueConstraintIncludes } = require("../../utils/numbered-value");
+const { recordSyncDeletion } = require("../../utils/sync-deletion");
 
 const classSelect = {
   id: true,
@@ -123,17 +124,6 @@ async function remove(id) {
   const existing = await prisma.class.findFirst({ where: { id, deletedAt: null } });
   if (!existing) throw new ApiError(404, "Class not found");
 
-  // Soft-deleted students used to leave ACTIVE admissions on the class; clear those
-  // so a prior student delete no longer blocks removing the class.
-  await prisma.studentAdmission.updateMany({
-    where: {
-      classId: id,
-      status: "ACTIVE",
-      student: { deletedAt: { not: null } }
-    },
-    data: { status: "CANCELLED", classId: null }
-  });
-
   const activeAdmissions = await prisma.studentAdmission.count({
     where: {
       classId: id,
@@ -145,18 +135,80 @@ async function remove(id) {
     throw new ApiError(409, "Cannot delete a class with active student admissions");
   }
 
-  // Free the (departmentId, academicYearId, nameEn) unique slot so the same
-  // English name can be reused after delete. List queries hide soft-deleted rows,
-  // which previously made this look like a false "already exists" error.
-  await prisma.class.update({
-    where: { id },
-    data: {
-      deletedAt: new Date(),
-      isActive: false,
-      nameEn: `${existing.nameEn}__deleted__${Date.now()}`
-    }
+  const activeEnrollments = await prisma.studentEnrollment.count({
+    where: { classId: id, status: "ACTIVE", student: { deletedAt: null } }
   });
+  if (activeEnrollments > 0) {
+    throw new ApiError(409, "Cannot delete a class with active student enrollments");
+  }
+
+  const snapshot = {
+    classNameEn: existing.nameEn,
+    classNameUr: existing.nameUr ?? null,
+    classCode: existing.code ?? null
+  };
+  const now = new Date();
+
+  // Hard-delete class, but keep student history rows with name snapshots.
+  await prisma.$transaction(async (tx) => {
+    await tx.studentAdmission.updateMany({
+      where: { classId: id },
+      data: { ...snapshot, classId: null }
+    });
+
+    await tx.studentEnrollment.updateMany({
+      where: { classId: id, status: "ACTIVE" },
+      data: {
+        ...snapshot,
+        classId: null,
+        status: "TRANSFERRED",
+        endDate: now
+      }
+    });
+    await tx.studentEnrollment.updateMany({
+      where: { classId: id },
+      data: { ...snapshot, classId: null }
+    });
+
+    // Lectures / attendance / timetable cascade via FK; results keep denormalized className.
+    await tx.class.delete({ where: { id } });
+    await recordSyncDeletion("class", id, tx);
+  });
+
   return { id };
+}
+
+/** Hard-delete soft-deleted class ghosts after snapshotting student history. */
+async function purgeSoftDeletedClasses() {
+  const ghosts = await prisma.class.findMany({ where: { deletedAt: { not: null } } });
+  if (!ghosts.length) return 0;
+
+  for (const existing of ghosts) {
+    const snapshot = {
+      classNameEn: existing.nameEn.replace(/__deleted__\d+$/, "") || existing.nameEn,
+      classNameUr: existing.nameUr ?? null,
+      classCode: existing.code ?? null
+    };
+    const now = new Date();
+    await prisma.$transaction(async (tx) => {
+      await tx.studentAdmission.updateMany({
+        where: { classId: existing.id },
+        data: { ...snapshot, classId: null }
+      });
+      await tx.studentEnrollment.updateMany({
+        where: { classId: existing.id },
+        data: {
+          ...snapshot,
+          classId: null,
+          status: "TRANSFERRED",
+          endDate: now
+        }
+      });
+      await tx.class.delete({ where: { id: existing.id } });
+      await recordSyncDeletion("class", existing.id, tx);
+    });
+  }
+  return ghosts.length;
 }
 
 async function listStudents(classId) {
@@ -232,4 +284,4 @@ async function listStudents(classId) {
   return [...byStudent.values()].sort((a, b) => a.fullName.localeCompare(b.fullName));
 }
 
-module.exports = { list, create, update, remove, listStudents };
+module.exports = { list, create, update, remove, listStudents, purgeSoftDeletedClasses };

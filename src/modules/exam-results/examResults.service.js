@@ -56,6 +56,7 @@ async function list(query = {}) {
   const { page, limit, skip } = getPagination(query);
   const search = query.search?.trim();
   const where = {
+    deletedAt: null,
     ...(query.classId ? { classId: query.classId } : {}),
     ...(query.examName ? { examName: query.examName } : {}),
     ...(search
@@ -88,6 +89,7 @@ async function list(query = {}) {
 
 async function listExamNames() {
   const rows = await prisma.examResult.findMany({
+    where: { deletedAt: null },
     select: { examName: true },
     distinct: ["examName"],
     orderBy: { examName: "asc" }
@@ -96,7 +98,7 @@ async function listExamNames() {
 }
 
 async function getById(id) {
-  const row = await prisma.examResult.findUnique({ where: { id } });
+  const row = await prisma.examResult.findFirst({ where: { id, deletedAt: null } });
   if (!row) throw new ApiError(404, "Exam result not found");
   return serialize(row);
 }
@@ -134,9 +136,14 @@ async function update(id, data) {
 }
 
 async function remove(id) {
-  const existing = await prisma.examResult.findUnique({ where: { id } });
+  const existing = await prisma.examResult.findFirst({
+    where: { id, deletedAt: null }
+  });
   if (!existing) throw new ApiError(404, "Exam result not found");
-  await prisma.examResult.delete({ where: { id } });
+  await prisma.examResult.update({
+    where: { id },
+    data: { deletedAt: new Date() }
+  });
   return { id };
 }
 

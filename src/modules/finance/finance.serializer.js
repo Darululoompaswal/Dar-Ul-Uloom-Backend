@@ -82,7 +82,8 @@ function serializeKhataEntry(row) {
     type: row.type,
     amount,
     settledAmount,
-    pendingAmount: Math.max(0, amount - settledAmount),
+    pendingAmount:
+      row.pendingAmount == null ? Math.max(0, amount - settledAmount) : decimalToNumber(row.pendingAmount),
     date: formatDateOnly(row.date),
     description: row.description,
     createdAt: row.createdAt.toISOString()

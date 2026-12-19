@@ -113,6 +113,7 @@ const createKhataSchema = z.object({
       type: z.enum(KHATA_ENTRY_TYPES),
       amount: positiveAmount,
       settledAmount: nonNegativeAmount.default(0),
+      pendingAmount: nonNegativeAmount.optional(),
       date: dateString,
       description: z.string().trim().min(1)
     })

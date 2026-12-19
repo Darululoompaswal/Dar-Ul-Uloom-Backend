@@ -37,6 +37,7 @@ async function runRetentionPurge() {
     salaryRecord: await purgeSoftDeletedByAge("salaryRecord", financeCutoff),
     feeRecord: await purgeSoftDeletedByAge("feeRecord", financeCutoff),
     khataEntry: await purgeSoftDeletedByAge("khataEntry", financeCutoff),
+    khataHolder: await purgeSoftDeletedByAge("khataHolder", financeCutoff),
     supplyExpense: await purgeSoftDeletedByAge("supplyExpense", financeCutoff),
     financeSponsor: await purgeSoftDeletedByAge("financeSponsor", financeCutoff)
   };

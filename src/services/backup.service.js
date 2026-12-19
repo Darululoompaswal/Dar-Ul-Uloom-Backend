@@ -35,6 +35,7 @@ const JSON_TABLES = [
   { key: "cashTransactions", model: "cashTransaction" },
   { key: "salaryRecords", model: "salaryRecord" },
   { key: "feeRecords", model: "feeRecord" },
+  { key: "khataHolders", model: "khataHolder" },
   { key: "khataEntries", model: "khataEntry" },
   { key: "supplyExpenses", model: "supplyExpense" },
   { key: "financeInventoryItems", model: "financeInventoryItem" },
@@ -47,6 +48,7 @@ const FINANCE_TABLES = [
   { key: "cashTransactions", model: "cashTransaction" },
   { key: "salaryRecords", model: "salaryRecord" },
   { key: "feeRecords", model: "feeRecord" },
+  { key: "khataHolders", model: "khataHolder" },
   { key: "khataEntries", model: "khataEntry" },
   { key: "supplyExpenses", model: "supplyExpense" },
   { key: "financeInventoryItems", model: "financeInventoryItem" },
@@ -405,6 +407,9 @@ async function restoreFromPayload(payloadInput, expectedScopeId = "FULL") {
     },
     { timeout: 120_000 }
   );
+
+  const financeService = require("../modules/finance/finance.service");
+  await financeService.ensureKhataHoldersFromEntries();
 
   return {
     restoredTables: tables

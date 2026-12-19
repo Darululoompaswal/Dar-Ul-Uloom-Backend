@@ -18,6 +18,9 @@ const {
   listKhataSchema,
   createKhataSchema,
   updateKhataSchema,
+  listKhataHoldersSchema,
+  createKhataHolderSchema,
+  updateKhataHolderSchema,
   listSupplySchema,
   createSupplySchema,
   updateSupplySchema,
@@ -122,6 +125,33 @@ router.delete(
   validate(financeIdSchema),
   audit("DELETE", "FEE_RECORD", (req) => req.params.id),
   controller.deleteFee
+);
+
+router.get("/khata-holders", cashbookRoles, validate(listKhataHoldersSchema), controller.listKhataHolders);
+router.post(
+  "/khata-holders",
+  cashbookRoles,
+  idempotency(),
+  validate(createKhataHolderSchema),
+  audit("CREATE", "KHATA_HOLDER", (_, body) => body?.data?.id),
+  controller.createKhataHolder
+);
+router.get("/khata-holders/:id", cashbookRoles, validate(financeIdSchema), controller.getKhataHolder);
+router.put(
+  "/khata-holders/:id",
+  cashbookRoles,
+  idempotency(),
+  validate(updateKhataHolderSchema),
+  audit("UPDATE", "KHATA_HOLDER", (req) => req.params.id),
+  controller.updateKhataHolder
+);
+router.delete(
+  "/khata-holders/:id",
+  cashbookRoles,
+  idempotency(),
+  validate(financeIdSchema),
+  audit("DELETE", "KHATA_HOLDER", (req) => req.params.id),
+  controller.deleteKhataHolder
 );
 
 router.get("/khata-entries", cashbookRoles, validate(listKhataSchema), controller.listKhata);

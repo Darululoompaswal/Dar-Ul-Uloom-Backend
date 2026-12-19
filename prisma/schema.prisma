@@ -799,8 +799,26 @@ model FeeRecord {
   @@index([deletedAt])
 }
 
+model KhataHolder {
+  id        String       @id @default(uuid())
+  name      String
+  nameUr    String?
+  phone     String?
+  address   String?
+  notes     String?
+  isActive  Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  deletedAt DateTime?
+  entries   KhataEntry[]
+
+  @@index([name])
+  @@index([deletedAt])
+}
+
 model KhataEntry {
   id            String         @id @default(uuid())
+  holderId      String?
   partyName     String
   type          KhataEntryType
   amount        Decimal        @db.Decimal(12, 2)
@@ -810,9 +828,11 @@ model KhataEntry {
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   deletedAt     DateTime?
+  holder        KhataHolder?   @relation(fields: [holderId], references: [id], onDelete: SetNull)
 
   @@index([date])
   @@index([partyName])
+  @@index([holderId])
   @@index([updatedAt])
   @@index([deletedAt])
 }

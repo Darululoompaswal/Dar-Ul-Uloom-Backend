@@ -108,7 +108,8 @@ const listKhataSchema = z.object({
 const createKhataSchema = z.object({
   body: z
     .object({
-      partyName: z.string().trim().min(1),
+      holderId: z.string().uuid().optional().nullable(),
+      partyName: z.string().trim().min(1).optional(),
       type: z.enum(KHATA_ENTRY_TYPES),
       amount: positiveAmount,
       settledAmount: nonNegativeAmount.default(0),
@@ -116,6 +117,13 @@ const createKhataSchema = z.object({
       description: z.string().trim().min(1)
     })
     .superRefine((value, ctx) => {
+      if (!value.holderId && !value.partyName) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["holderId"],
+          message: "Select a khata holder"
+        });
+      }
       if (value.settledAmount > value.amount) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -126,6 +134,31 @@ const createKhataSchema = z.object({
     }),
   query: z.object({}),
   params: z.object({})
+});
+
+const listKhataHoldersSchema = z.object({
+  body: z.object({}),
+  query: z.object({}),
+  params: z.object({})
+});
+
+const createKhataHolderSchema = z.object({
+  body: z.object({
+    name: z.string().trim().min(1),
+    nameUr: nullableString,
+    phone: nullableString,
+    address: nullableString,
+    notes: nullableString,
+    isActive: z.boolean().optional()
+  }),
+  query: z.object({}),
+  params: z.object({})
+});
+
+const updateKhataHolderSchema = z.object({
+  body: createKhataHolderSchema.shape.body,
+  query: z.object({}),
+  params: idParams
 });
 
 const listSupplySchema = z.object({
@@ -336,6 +369,9 @@ module.exports = {
   listKhataSchema,
   createKhataSchema,
   updateKhataSchema,
+  listKhataHoldersSchema,
+  createKhataHolderSchema,
+  updateKhataHolderSchema,
   listSupplySchema,
   createSupplySchema,
   updateSupplySchema,

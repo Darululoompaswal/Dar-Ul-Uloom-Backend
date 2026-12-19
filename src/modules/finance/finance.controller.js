@@ -77,6 +77,27 @@ exports.deleteKhata = asyncHandler(async (req, res) => {
   res.json({ success: true, data: await service.deleteKhataEntry(req.params.id) });
 });
 
+exports.listKhataHolders = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await service.listKhataHolders() });
+});
+
+exports.getKhataHolder = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await service.getKhataHolder(req.params.id) });
+});
+
+exports.createKhataHolder = asyncHandler(async (req, res) => {
+  const data = await service.createKhataHolder(req.validated.body);
+  res.status(201).json({ success: true, data });
+});
+
+exports.updateKhataHolder = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await service.updateKhataHolder(req.params.id, req.validated.body) });
+});
+
+exports.deleteKhataHolder = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await service.deleteKhataHolder(req.params.id) });
+});
+
 exports.listSupplies = asyncHandler(async (req, res) => {
   res.json({ success: true, data: await service.listSupplyExpenses(req.validated.query) });
 });

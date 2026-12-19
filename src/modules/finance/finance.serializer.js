@@ -77,6 +77,7 @@ function serializeKhataEntry(row) {
   const settledAmount = decimalToNumber(row.settledAmount);
   return {
     id: row.id,
+    holderId: row.holderId ?? null,
     partyName: row.partyName,
     type: row.type,
     amount,
@@ -85,6 +86,25 @@ function serializeKhataEntry(row) {
     date: formatDateOnly(row.date),
     description: row.description,
     createdAt: row.createdAt.toISOString()
+  };
+}
+
+function serializeKhataHolder(row, totals) {
+  return {
+    id: row.id,
+    name: row.name,
+    nameUr: row.nameUr ?? null,
+    phone: row.phone ?? null,
+    address: row.address ?? null,
+    notes: row.notes ?? null,
+    isActive: row.isActive,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    entryCount: totals?.entryCount ?? 0,
+    creditTotal: totals?.creditTotal ?? 0,
+    debitTotal: totals?.debitTotal ?? 0,
+    settledTotal: totals?.settledTotal ?? 0,
+    outstanding: totals?.outstanding ?? 0
   };
 }
 
@@ -169,6 +189,7 @@ module.exports = {
   serializeSalaryRecord,
   serializeFeeRecord,
   serializeKhataEntry,
+  serializeKhataHolder,
   serializeSupplyExpense,
   serializeInventoryItem,
   serializeInventoryUsage,

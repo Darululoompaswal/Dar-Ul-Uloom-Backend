@@ -8,6 +8,7 @@ const {
   serializeSalaryRecord,
   serializeFeeRecord,
   serializeKhataEntry,
+  serializeKhataHolder,
   serializeSupplyExpense,
   serializeInventoryItem,
   serializeInventoryUsage,
@@ -25,10 +26,103 @@ function currentMonthKey() {
  * - ADMIN (finance): cashbook / khata / expenses / inventory / sponsors (no fee/salary registers)
  * - DATA_ENTRY (staff): fee + salary registers only
  */
+function normalizePartyKey(value) {
+  return String(value ?? "")
+    .trim()
+    .toLowerCase();
+}
+
+function emptyHolderTotals() {
+  return { entryCount: 0, creditTotal: 0, debitTotal: 0, settledTotal: 0, outstanding: 0 };
+}
+
+function addEntryToTotals(totals, entry) {
+  const amount = Number(entry.amount);
+  const settledAmount = Number(entry.settledAmount ?? 0);
+  totals.entryCount += 1;
+  totals.settledTotal += settledAmount;
+  totals.outstanding += Math.max(0, amount - settledAmount);
+  if (entry.type === "CREDIT") totals.creditTotal += amount;
+  else totals.debitTotal += amount;
+  return totals;
+}
+
+/** Create holder profiles from existing party names without deleting any entries. */
+async function ensureKhataHoldersFromEntries() {
+  const entries = await prisma.khataEntry.findMany({
+    where: { holderId: null },
+    select: { id: true, partyName: true }
+  });
+  if (!entries.length) return 0;
+
+  const holders = await prisma.khataHolder.findMany({
+    where: { deletedAt: null },
+    select: { id: true, name: true }
+  });
+  const byName = new Map(holders.map((row) => [normalizePartyKey(row.name), row.id]));
+
+  let linked = 0;
+  for (const entry of entries) {
+    const name = String(entry.partyName ?? "").trim();
+    if (!name) continue;
+    const key = normalizePartyKey(name);
+    let holderId = byName.get(key);
+    if (!holderId) {
+      const created = await prisma.khataHolder.create({ data: { name } });
+      holderId = created.id;
+      byName.set(key, holderId);
+    }
+    await prisma.khataEntry.update({
+      where: { id: entry.id },
+      data: { holderId }
+    });
+    linked += 1;
+  }
+  return linked;
+}
+
+async function resolveKhataHolder({ holderId, partyName }) {
+  await ensureKhataHoldersFromEntries();
+
+  if (holderId) {
+    const holder = await prisma.khataHolder.findFirst({
+      where: { id: holderId, deletedAt: null }
+    });
+    if (!holder) throw new ApiError(404, "Khata holder not found");
+    return holder;
+  }
+
+  const name = String(partyName ?? "").trim();
+  if (!name) throw new ApiError(422, "Select a khata holder");
+
+  const existing = await prisma.khataHolder.findFirst({
+    where: { deletedAt: null, name: { equals: name, mode: "insensitive" } }
+  });
+  if (existing) return existing;
+  return prisma.khataHolder.create({ data: { name } });
+}
+
+async function holderTotalsMap() {
+  const entries = await prisma.khataEntry.findMany({
+    where: { deletedAt: null, holderId: { not: null } },
+    select: { holderId: true, type: true, amount: true, settledAmount: true }
+  });
+  const map = new Map();
+  for (const entry of entries) {
+    const current = map.get(entry.holderId) ?? emptyHolderTotals();
+    map.set(entry.holderId, addEntryToTotals(current, entry));
+  }
+  return map;
+}
+
 async function getStore(role) {
   const isSuper = role === "SUPER_ADMIN";
   const isFinance = role === "ADMIN" || isSuper;
   const isPayroll = role === "DATA_ENTRY" || isSuper;
+
+  if (isFinance) {
+    await ensureKhataHoldersFromEntries();
+  }
 
   const [
     cashTransactions,
@@ -340,14 +434,17 @@ async function deleteFeeRecord(id) {
 }
 
 async function listKhataEntries() {
+  await ensureKhataHoldersFromEntries();
   const rows = await prisma.khataEntry.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" } });
   return rows.map(serializeKhataEntry);
 }
 
 async function createKhataEntry(data) {
+  const holder = await resolveKhataHolder(data);
   const row = await prisma.khataEntry.create({
     data: {
-      partyName: data.partyName,
+      holderId: holder.id,
+      partyName: holder.name,
       type: data.type,
       amount: data.amount,
       settledAmount: Number(data.settledAmount ?? 0),
@@ -360,10 +457,12 @@ async function createKhataEntry(data) {
 
 async function updateKhataEntry(id, data) {
   await assertExists("khataEntry", id, "Khata entry not found");
+  const holder = await resolveKhataHolder(data);
   const row = await prisma.khataEntry.update({
     where: { id },
     data: {
-      partyName: data.partyName,
+      holderId: holder.id,
+      partyName: holder.name,
       type: data.type,
       amount: data.amount,
       settledAmount: Number(data.settledAmount ?? 0),
@@ -377,6 +476,102 @@ async function updateKhataEntry(id, data) {
 async function deleteKhataEntry(id) {
   await assertExists("khataEntry", id, "Khata entry not found");
   await prisma.khataEntry.update({ where: { id }, data: { deletedAt: new Date() } });
+  return { id };
+}
+
+async function listKhataHolders() {
+  await ensureKhataHoldersFromEntries();
+  const [rows, totals] = await Promise.all([
+    prisma.khataHolder.findMany({ where: { deletedAt: null }, orderBy: { name: "asc" } }),
+    holderTotalsMap()
+  ]);
+  return rows.map((row) => serializeKhataHolder(row, totals.get(row.id)));
+}
+
+async function getKhataHolder(id) {
+  await ensureKhataHoldersFromEntries();
+  const row = await prisma.khataHolder.findFirst({ where: { id, deletedAt: null } });
+  if (!row) throw new ApiError(404, "Khata holder not found");
+  const entries = await prisma.khataEntry.findMany({
+    where: { holderId: id, deletedAt: null },
+    orderBy: [{ date: "desc" }, { createdAt: "desc" }]
+  });
+  const totals = entries.reduce((acc, entry) => addEntryToTotals(acc, entry), emptyHolderTotals());
+  return {
+    ...serializeKhataHolder(row, totals),
+    entries: entries.map(serializeKhataEntry)
+  };
+}
+
+async function createKhataHolder(data) {
+  const name = String(data.name ?? "").trim();
+  const duplicate = await prisma.khataHolder.findFirst({
+    where: { deletedAt: null, name: { equals: name, mode: "insensitive" } }
+  });
+  if (duplicate) throw new ApiError(409, "A khata holder with this name already exists");
+
+  const row = await prisma.khataHolder.create({
+    data: {
+      name,
+      nameUr: data.nameUr ?? null,
+      phone: data.phone ?? null,
+      address: data.address ?? null,
+      notes: data.notes ?? null,
+      isActive: data.isActive !== false
+    }
+  });
+  return serializeKhataHolder(row, emptyHolderTotals());
+}
+
+async function updateKhataHolder(id, data) {
+  const existing = await prisma.khataHolder.findFirst({ where: { id, deletedAt: null } });
+  if (!existing) throw new ApiError(404, "Khata holder not found");
+
+  const name = String(data.name ?? "").trim();
+  const duplicate = await prisma.khataHolder.findFirst({
+    where: {
+      deletedAt: null,
+      id: { not: id },
+      name: { equals: name, mode: "insensitive" }
+    }
+  });
+  if (duplicate) throw new ApiError(409, "A khata holder with this name already exists");
+
+  const row = await prisma.khataHolder.update({
+    where: { id },
+    data: {
+      name,
+      nameUr: data.nameUr ?? null,
+      phone: data.phone ?? null,
+      address: data.address ?? null,
+      notes: data.notes ?? null,
+      isActive: data.isActive !== false
+    }
+  });
+
+  if (name !== existing.name) {
+    await prisma.khataEntry.updateMany({
+      where: { holderId: id, deletedAt: null },
+      data: { partyName: name }
+    });
+  }
+
+  const totals = (await holderTotalsMap()).get(id);
+  return serializeKhataHolder(row, totals);
+}
+
+async function deleteKhataHolder(id) {
+  const existing = await prisma.khataHolder.findFirst({ where: { id, deletedAt: null } });
+  if (!existing) throw new ApiError(404, "Khata holder not found");
+
+  const liveEntries = await prisma.khataEntry.count({
+    where: { holderId: id, deletedAt: null }
+  });
+  if (liveEntries > 0) {
+    throw new ApiError(409, "This holder still has khata entries. Keep the profile so those records stay visible.");
+  }
+
+  await prisma.khataHolder.update({ where: { id }, data: { deletedAt: new Date(), isActive: false } });
   return { id };
 }
 
@@ -701,6 +896,12 @@ module.exports = {
   createKhataEntry,
   updateKhataEntry,
   deleteKhataEntry,
+  listKhataHolders,
+  getKhataHolder,
+  createKhataHolder,
+  updateKhataHolder,
+  deleteKhataHolder,
+  ensureKhataHoldersFromEntries,
   listSupplyExpenses,
   createSupplyExpense,
   updateSupplyExpense,
